@@ -12,19 +12,26 @@ import { Home, Explore, Bookings } from './Customer';
 import { Inbox, Chat, Notifications, BookingDetail, ProfileTab } from './Common';
 import { PlumberDetail, BookingFlow } from './Detail';
 import { PlumberHome, PlumberJobs, EditProfile } from './PlumberApp';
+import Auth from './Auth';
+import { GateProvider, LockedPanel, GuestProfile } from '../ui/guest';
 
 const TABS = {
   customer: [['home', 'Home', 'home', Home], ['explore', 'Explore', 'search', Explore], ['bookings', 'Bookings', 'calendar', Bookings], ['inbox', 'Chat', 'chat', Inbox], ['profile', 'Profile', 'user', ProfileTab]],
   plumber: [['home', 'Today', 'home', PlumberHome], ['jobs', 'Jobs', 'briefcase', PlumberJobs], ['inbox', 'Chat', 'chat', Inbox], ['profile', 'Profile', 'user', ProfileTab]],
 };
-const SCREENS = { PlumberDetail, BookingFlow, BookingDetail, Chat, Notifications, EditProfile };
+const GuestBookings = () => <LockedPanel kind="bookings" />;
+const GuestInbox = () => <LockedPanel kind="chat" />;
+const GUEST_TABS = TABS.customer.map((t) => (t[0] === 'bookings' ? [...t.slice(0, 3), GuestBookings] : t[0] === 'inbox' ? [...t.slice(0, 3), GuestInbox] : t[0] === 'profile' ? [...t.slice(0, 3), GuestProfile] : t));
+const SCREENS = { Auth, PlumberDetail, BookingFlow, BookingDetail, Chat, Notifications, EditProfile };
 
 function AdminNotice() {
   const { logout, user } = useAuth();
   return <Screen><div className="empty" style={{ paddingTop: 80 }}><EmptyArt icon="shield" /><h3>Admin tools live on the web</h3><p>Hi {user.name}. Managing users, plumbers and bookings is available in the PlumbPro web dashboard. This app is for customers and plumbers.</p><Button onClick={logout}>Sign out</Button></div></Screen>;
 }
 
+const PUBLIC = new Set(['Auth', 'PlumberDetail', 'BookingFlow']);
 function StackLayer({ item, index, top, count, onPop }) {
+  const { user } = useAuth();
   const Comp = SCREENS[item.name];
   const nav = useNav();
   const controls = useDragControls();
@@ -35,35 +42,42 @@ function StackLayer({ item, index, top, count, onPop }) {
       style={{ zIndex: 50 + index }} drag={top ? 'x' : false} dragControls={controls} dragListener={false} dragConstraints={{ left: 0, right: 0 }} dragElastic={{ left: 0, right: 1 }} dragSnapToOrigin
       onDragEnd={(_, i) => { if (i.offset.x > 110 || i.velocity.x > 520) onPop(); }}>
       {top && <div className="edge" onPointerDown={(e) => controls.start(e)} />}
-      <Comp {...item.props} pop={onPop} replace={nav.replace} />
+      {(user || PUBLIC.has(item.name)) && <Comp {...item.props} pop={onPop} replace={nav.replace} />}
       {!top && <div style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,.18)', pointerEvents: 'none' }} />}
     </motion.div>
   );
 }
 
-export default function Shell() {
+export default function Shell({ openAuth }) {
   const { user } = useAuth(); const nav = useNav();
-  const tabs = TABS[user.role];
-  const unread = useData('unread', api.unreadCount, { interval: 15000, enabled: !!tabs });
+  const tabs = user ? TABS[user.role] : GUEST_TABS;
+  const group = user ? user.role : 'guest';
+  const unread = useData('unread', api.unreadCount, { interval: 15000, enabled: !!user && !!tabs });
   const toast = useToast();
   const visited = useRef(new Set(['home']));
+  useEffect(() => { if (openAuth) nav.push('Auth', { mode: 'login' }); }, [openAuth]); // eslint-disable-line react-hooks/exhaustive-deps
+  const prevUser = useRef(user);
+  useEffect(() => { if (prevUser.current && !user) { visited.current = new Set(['home']); nav.setTab('home'); } prevUser.current = user; }, [user, nav]);
   useEffect(() => {
+    if (!user) return undefined;
     const refresh = () => ['notifs', 'unread', 'bookings', 'booking', 'convos', 'chat'].forEach((k) => bump(k));
     const onPush = (e) => { refresh(); const d = e.detail || {}; toast(d.title ? `${d.title}${d.body ? `: ${d.body}` : ''}` : 'New notification'); };
-    const onOpen = (e) => { refresh(); const url = String(e.detail?.data?.url || ''); if (url.includes('plumber-dashboard') && user.role === 'plumber') nav.setTab('jobs'); else nav.push('Notifications'); };
+    const onOpen = (e) => { refresh(); const url = String(e.detail?.data?.url || ''); if (url.includes('plumber-dashboard') && user?.role === 'plumber') nav.setTab('jobs'); else nav.push('Notifications'); };
     window.addEventListener('pp:push', onPush); window.addEventListener('pp:push-open', onOpen);
     return () => { window.removeEventListener('pp:push', onPush); window.removeEventListener('pp:push-open', onOpen); };
-  }, [nav, toast, user.role]);
+  }, [nav, toast, user]);
   if (!tabs) return <AdminNotice />;
-  visited.current.add(nav.tab);
+  if (!tabs.some((t) => t[0] === nav.tab)) visited.current.add('home');
+  if (tabs.some((t) => t[0] === nav.tab)) visited.current.add(nav.tab);
   const hasStack = nav.stack.length > 0;
   const n = unread.data?.unread || 0;
 
   return (
+    <GateProvider>
     <div className="app" style={{ position: 'absolute' }}>
       <motion.div className="layer" animate={{ x: hasStack ? '-26%' : 0 }} transition={{ type: 'spring', stiffness: 380, damping: 40 }}>
         {tabs.map(([key, , , Comp]) => visited.current.has(key) && (
-          <motion.div key={key} className="layer" initial={false} animate={{ opacity: nav.tab === key ? 1 : 0, scale: nav.tab === key ? 1 : .985 }} transition={{ duration: .22 }} style={{ pointerEvents: nav.tab === key ? 'auto' : 'none', visibility: nav.tab === key ? 'visible' : 'hidden' }}><Comp /></motion.div>))}
+          <motion.div key={`${group}-${key}`} className="layer" initial={false} animate={{ opacity: nav.tab === key ? 1 : 0, scale: nav.tab === key ? 1 : .985 }} transition={{ duration: .22 }} style={{ pointerEvents: nav.tab === key ? 'auto' : 'none', visibility: nav.tab === key ? 'visible' : 'hidden' }}><Comp /></motion.div>))}
         <div className="tabbar" role="tablist">
           {tabs.map(([key, label, icon]) => {
             const on = nav.tab === key;
@@ -85,5 +99,6 @@ export default function Shell() {
         {nav.stack.map((item, i) => <StackLayer key={item.key} item={item} index={i} top={i === nav.stack.length - 1} count={nav.stack.length} onPop={nav.pop} />)}
       </AnimatePresence>
     </div>
+    </GateProvider>
   );
 }

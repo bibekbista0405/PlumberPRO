@@ -3,7 +3,6 @@ import { AnimatePresence } from 'framer-motion';
 import { ThemeProvider, ToastProvider, AuthProvider, GeoProvider, useAuth } from './state/app';
 import { NavProvider } from './state/nav';
 import { Splash, Onboarding } from './screens/Intro';
-import Auth from './screens/Auth';
 import Shell from './screens/Shell';
 import { watchKeyboard } from './lib/native';
 
@@ -14,16 +13,16 @@ function Root() {
   const [splash, setSplash] = useState(true);
   const [onboard, setOnboard] = useState(!seen());
   const doneSplash = useCallback(() => setSplash(false), []);
-  const doneOnboard = () => { try { localStorage.setItem('pp_onboarded', '1'); } catch { /* ignore */ } setOnboard(false); };
+  const [wantAuth, setWantAuth] = useState(false);
+  const doneOnboard = (openAuth) => { try { localStorage.setItem('pp_onboarded', '1'); } catch { /* ignore */ } setWantAuth(!!openAuth); setOnboard(false); };
   useEffect(() => { watchKeyboard(); }, []);
-  const view = splash ? 'splash' : user ? `app-${user.id}` : onboard ? 'onboard' : 'auth';
+  const view = splash ? 'splash' : onboard && !user ? 'onboard' : 'app';
   return (
     <div className="app">
-      {!splash && user && <NavProvider key={user.id}><Shell /></NavProvider>}
+      {!splash && <NavProvider><Shell openAuth={wantAuth} /></NavProvider>}
       <AnimatePresence>
         {view === 'splash' && <Splash key="splash" ready={ready} onDone={doneSplash} />}
         {view === 'onboard' && <Onboarding key="onboard" onDone={doneOnboard} />}
-        {view === 'auth' && <Auth key="auth" />}
       </AnimatePresence>
     </div>
   );

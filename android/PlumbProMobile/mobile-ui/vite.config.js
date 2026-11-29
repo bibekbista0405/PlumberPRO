@@ -10,6 +10,7 @@ export default defineConfig({
   base: './',
   plugins: [react()],
   define: {
+    __BUILD__: JSON.stringify(new Date().toISOString().slice(0, 16).replace('T', ' ') + ' UTC'),
     __API_URL__: JSON.stringify(process.env.MOBILE_API_URL || ''),
     // push is compiled in only when android/app/google-services.json exists (see scripts/build-web.mjs)
     __PUSH__: JSON.stringify(process.env.MOBILE_PUSH === '1'),

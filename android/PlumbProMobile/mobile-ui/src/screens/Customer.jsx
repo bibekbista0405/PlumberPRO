@@ -5,14 +5,16 @@ import { Screen, Avatar, Counter, CardSkeleton, Skeleton, Segmented, Empty, Stat
 import { Waves, EmptyArt } from '../ui/art';
 import { PlumberRow, LocationSheet } from '../ui/shared';
 import { useAuth, useGeo } from '../state/app';
+import { SignInPill } from '../ui/guest';
 import { useNav } from '../state/nav';
 import { useData } from '../state/data';
 import { api } from '../lib/api';
 import { greeting, fmtDate, fmtTime, isActive, STATUS } from '../lib/format';
 
 export const BellButton = () => {
-  const nav = useNav();
-  const { data } = useData('notifs', api.notifications, { interval: 30000 });
+  const nav = useNav(); const { user } = useAuth();
+  const { data } = useData('notifs', api.notifications, { interval: 30000, enabled: !!user });
+  if (!user) return <SignInPill />;
   const n = data?.unread || 0;
   return <button className="icon-btn" aria-label="Notifications" onClick={() => nav.push('Notifications')}><Icon name="bell" size={23} />{n > 0 && <span className="badge">{n > 9 ? '9+' : n}</span>}</button>;
 };
@@ -42,7 +44,7 @@ export function Home() {
   const nav = useNav(); const { geo } = useGeo();
   const [locOpen, setLocOpen] = useState(false);
   const services = useData('services', api.services);
-  const bookings = useData('bookings:my', api.myBookings, { interval: 20000 });
+  const bookings = useData('bookings:my', api.myBookings, { interval: 20000, enabled: !!user });
   const stats = useData('stats', api.stats);
   const near = useData(nearbyKey(geo, 25), () => api.searchPlumbers(nearbyParams(geo, 25)));
   const active = useMemo(() => (bookings.data?.bookings || []).filter((b) => isActive(b.status)), [bookings.data]);

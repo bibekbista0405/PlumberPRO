@@ -337,7 +337,7 @@ export function ProfileTab() {
         </motion.div>
       </motion.div>
       <Sheet open={out} onClose={() => setOut(false)} title="Sign out?"><p className="sub" style={{ marginBottom: 16 }}>You can sign back in anytime.</p><div style={{ display: 'grid', gap: 10 }}><Button variant="danger" onClick={() => { haptic.warn(); logout(); }}>Sign out</Button><Button variant="ghost" onClick={() => setOut(false)}>Stay signed in</Button></div></Sheet>
-      <Sheet open={about} onClose={() => setAbout(false)} title="PlumbPro"><p className="sub" style={{ lineHeight: 1.55, marginBottom: 12 }}>Find verified plumbers near you, book a visit, chat and follow the job until it’s done.</p><p className="sub">App version 1.0.0</p></Sheet>
+      <Sheet open={about} onClose={() => setAbout(false)} title="PlumbPro"><p className="sub" style={{ lineHeight: 1.55, marginBottom: 12 }}>Find verified plumbers near you, book a visit, chat and follow the job until it’s done.</p><p className="sub">App version 1.0.0 · UI build {typeof __BUILD__ !== 'undefined' ? __BUILD__ : 'dev'}</p></Sheet>
     </Screen>
   );
 }

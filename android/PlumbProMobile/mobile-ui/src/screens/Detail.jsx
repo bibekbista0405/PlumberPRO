@@ -4,6 +4,7 @@ import Icon from '../ui/Icon';
 import { Screen, Avatar, Button, Stars, Counter, Field, Skeleton, Empty, stagger, rise, softSpring } from '../ui/kit';
 import { Bubbles, EmptyArt, SuccessBurst } from '../ui/art';
 import { useAuth, useGeo, useToast } from '../state/app';
+import { useGate } from '../ui/guest';
 import { useNav, useBackHandler } from '../state/nav';
 import { useData, bump } from '../state/data';
 import { api } from '../lib/api';
@@ -15,7 +16,7 @@ export function PlumberDetail({ id, pop }) {
   const { user } = useAuth(); const nav = useNav();
   const { data, loading, error } = useData(`plumber:${id}`, () => api.plumber(id));
   const p = data?.profile; const reviews = data?.reviews || [];
-  const canBook = user?.role === 'customer';
+  const canBook = !user || user.role === 'customer';
   if (loading && !p) return <Screen onBack={pop} over><div style={{ height: 300, background: 'linear-gradient(165deg,#0a3f37,#13897a)' }} /><div style={{ padding: 18 }}><Skeleton h={80} r={22} /></div></Screen>;
   if (!p) return <Screen onBack={pop} large="Plumber"><Empty art={<EmptyArt icon="alert" />} title="Profile unavailable" text={error?.message || 'This plumber is not available right now.'} /></Screen>;
   return (
@@ -67,7 +68,8 @@ const slots = (() => { const out = []; for (let h = 7; h <= 20; h++) { out.push(
 const STEPS = ['What’s the problem?', 'When should we come?', 'Where are you?', 'Final details'];
 
 export function BookingFlow({ serviceId, plumber, asap, pop, replace }) {
-  const { settings } = useAuth(); const nav = useNav(); const toast = useToast(); const { geo } = useGeo();
+  const { settings, user } = useAuth(); const nav = useNav(); const toast = useToast(); const { geo } = useGeo();
+  const gate = useGate(); const pending = useRef(false);
   const services = useData('services', api.services);
   const days = useMemo(() => Array.from({ length: 14 }, (_, i) => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() + i); return d; }), []);
   const initial = useMemo(() => {
@@ -87,7 +89,8 @@ export function BookingFlow({ serviceId, plumber, asap, pop, replace }) {
   const svc = (services.data?.services || []).find((s) => s.id === f.service);
 
   const go = (n) => { setDir(n > step ? 1 : -1); setStep(n); setErr(''); };
-  useBackHandler(!done && step > 0 ? () => { go(step - 1); return true; } : null);
+  const isTop = nav.stack[nav.stack.length - 1]?.name === 'BookingFlow';
+  useBackHandler(isTop && !done && step > 0 ? () => { go(step - 1); return true; } : null);
   const back = () => (step > 0 && !done ? go(step - 1) : pop());
 
   const timePast = (t) => { if (f.date !== toISODate(new Date())) return false; const [h, m] = t.split(':').map(Number); const n = new Date(); return h * 60 + m <= n.getHours() * 60 + n.getMinutes() + 20; };
@@ -101,6 +104,9 @@ export function BookingFlow({ serviceId, plumber, asap, pop, replace }) {
   };
   const pick = async (file) => { if (!file) return; try { setPhoto(await prepareImage(file)); } catch (e) { toast(e.message, 'error'); } };
   const submit = async () => {
+    if (!gate('book')) { pending.current = true; return; }
+    if (user.role !== 'customer') { setErr('Only customer accounts can book. Sign out and use a customer account.'); return; }
+    pending.current = false;
     setBusy(true); setErr('');
     try {
       const { booking } = await api.createBooking({ service_id: f.service, plumber_id: plumber?.id ?? null, address: f.address.trim(), booking_date: f.date, booking_time: f.time, description: f.desc.trim() });
@@ -109,6 +115,8 @@ export function BookingFlow({ serviceId, plumber, asap, pop, replace }) {
       bump('bookings'); bump('convos'); haptic.success(); setDone({ id: booking.id, photoFailed });
     } catch (e) { haptic.error(); setErr(e.message); } finally { setBusy(false); }
   };
+  const submitRef = useRef(null); submitRef.current = submit;
+  useEffect(() => { if (pending.current && user) { pending.current = false; if (user.role === 'customer') submitRef.current(); } }, [user]);
 
   if (done) return (
     <Screen onBack={null} large={null}>

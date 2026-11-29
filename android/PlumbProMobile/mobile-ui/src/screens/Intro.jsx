@@ -42,7 +42,7 @@ export function Onboarding({ onDone }) {
     <motion.div className="layer" style={{ zIndex: 250, color: '#fff' }} exit={{ opacity: 0 }}>
       <motion.div style={{ position: 'absolute', inset: 0 }} animate={{ background: S.bg }} transition={{ duration: .6 }} />
       <Bubbles count={8} />
-      <div style={{ position: 'absolute', top: 'calc(var(--sat) + 12px)', right: 14, zIndex: 5 }}>{!last && <button style={{ color: '#fff', fontWeight: 700, padding: 10, opacity: .85 }} onClick={onDone}>Skip</button>}</div>
+      <div style={{ position: 'absolute', top: 'calc(var(--sat) + 12px)', right: 14, zIndex: 5 }}>{!last && <button style={{ color: '#fff', fontWeight: 700, padding: 10, opacity: .85 }} onClick={() => onDone(false)}>Skip</button>}</div>
       <motion.div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column' }} drag="x" dragConstraints={{ left: 0, right: 0 }} dragElastic={.25} onDragEnd={(_, p) => { if (p.offset.x < -60 || p.velocity.x < -400) go(i + 1); else if (p.offset.x > 60 || p.velocity.x > 400) go(i - 1); }}>
         <div style={{ flex: 1, display: 'grid', placeItems: 'center', paddingTop: 'var(--sat)' }}>
           <AnimatePresence mode="wait" custom={dir}>
@@ -58,10 +58,11 @@ export function Onboarding({ onDone }) {
           </AnimatePresence>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 12 }}>
             <div className="dots">{SLIDES.map((_, n) => <i key={n} className={n === i ? 'on' : ''} />)}</div>
-            <motion.button whileTap={{ scale: .94 }} onClick={() => (last ? onDone() : go(i + 1))} layout style={{ height: 56, minWidth: 56, padding: last ? '0 26px' : 0, borderRadius: 28, background: '#fff', color: '#0a3f37', fontWeight: 800, fontSize: 16, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8, boxShadow: '0 14px 30px rgba(0,0,0,.28)' }}>
-              {last ? 'Get started' : <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="m9 5 7 7-7 7" /></svg>}
+            <motion.button whileTap={{ scale: .94 }} onClick={() => (last ? onDone(false) : go(i + 1))} layout style={{ height: 56, minWidth: 56, padding: last ? '0 26px' : 0, borderRadius: 28, background: '#fff', color: '#0a3f37', fontWeight: 800, fontSize: 16, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8, boxShadow: '0 14px 30px rgba(0,0,0,.28)' }}>
+              {last ? 'Explore the app' : <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="m9 5 7 7-7 7" /></svg>}
             </motion.button>
           </div>
+          {last && <motion.button initial={{ opacity: 0 }} animate={{ opacity: 1 }} onClick={() => onDone(true)} style={{ display: 'block', margin: '16px auto 0', color: '#fff', fontWeight: 700, opacity: .9, padding: 8 }}>I already have an account · Sign in</motion.button>}
         </div>
       </motion.div>
     </motion.div>
