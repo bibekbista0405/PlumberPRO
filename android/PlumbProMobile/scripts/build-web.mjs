@@ -25,6 +25,11 @@ function readEnvFile() {
   );
 }
 
+if (!existsSync(resolve(mobileDir, 'node_modules/vite')) || !existsSync(resolve(mobileDir, 'node_modules/@vitejs/plugin-react'))) {
+  console.error('Dependencies are not installed. In android/PlumbProMobile (not the android subfolder) run: npm install');
+  process.exit(1);
+}
+
 const apiUrl = (process.env.MOBILE_API_URL || readEnvFile().MOBILE_API_URL || '').trim();
 if (!apiUrl) {
   console.error('MOBILE_API_URL is not set. Create android/PlumbProMobile/.env.mobile containing: MOBILE_API_URL=https://your-backend-host');

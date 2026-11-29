@@ -16,7 +16,8 @@ function sanitizeUser(user) {
     phone: user.phone,
     role: user.role,
     status: user.status,
-    created_at: user.created_at
+    created_at: user.created_at,
+    photo_url: user.photo_url || null
   };
 }
 

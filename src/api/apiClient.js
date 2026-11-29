@@ -33,38 +33,98 @@ export function assetUrl(url) {
   } catch { return value; }
 }
 
+const FRIENDLY = {
+  busy: 'We’re a little busy right now. Please try again in a few seconds.',
+  network: 'Can’t reach the server. Check your internet connection and try again.',
+  timeout: 'The server is taking too long to respond. Please try again.',
+  server: 'Something went wrong on our side. Please try again in a moment.',
+};
+// Raw database / infrastructure text must never reach a user.
+const TECHNICAL = /SUPERUSER|connection slots|too many (clients|connections)|ECONN|ETIMEDOUT|relation ".*"|syntax error at|violates .* constraint|column ".*"|pg_|\bSQL\b|timeout exceeded when trying to connect|Connection terminated|FUNCTION_INVOCATION|Internal Server Error/i;
+
+export class ApiError extends Error {
+  constructor(message, { status = 0, retryable = false, code = '', retryAfter = 0 } = {}) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+    this.retryable = retryable;
+    this.code = code;
+    this.retryAfter = retryAfter;
+  }
+}
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const REQUEST_TIMEOUT_MS = 25000;
+// Identical GETs that are already in flight share one request. The dashboards fire many calls at
+// once (and several tabs poll), so this keeps load on the API and the database down.
+const inflight = new Map();
+
+async function attempt(url, options, headers) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), REQUEST_TIMEOUT_MS);
+  let response;
+  try {
+    response = await fetch(url, { ...options, headers, signal: options.signal || ctrl.signal });
+  } catch (err) {
+    clearTimeout(timer);
+    if (err?.name === 'AbortError' && options.signal?.aborted) throw err;
+    throw new ApiError(err?.name === 'AbortError' ? FRIENDLY.timeout : FRIENDLY.network, { retryable: true, code: err?.name === 'AbortError' ? 'TIMEOUT' : 'NETWORK' });
+  }
+  clearTimeout(timer);
+  const contentType = response.headers.get('content-type') || '';
+  const retryAfter = Number(response.headers.get('retry-after')) || 0;
+  if (!contentType.includes('application/json')) {
+    // An ngrok interstitial, a proxy error page or a platform error answered instead of the API.
+    if (response.ok) throw new ApiError('The server returned an unexpected response. Please refresh the page and try again.', { status: response.status });
+    const transient = [502, 503, 504].includes(response.status);
+    throw new ApiError(transient ? FRIENDLY.busy : FRIENDLY.server, { status: response.status, retryable: transient, code: 'HTML_ERROR', retryAfter });
+  }
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    let message = data.message || 'Something went wrong.';
+    const transient = data.retryable === true || [502, 503, 504].includes(response.status);
+    if (response.status >= 500 && (transient || TECHNICAL.test(message))) message = transient ? FRIENDLY.busy : FRIENDLY.server;
+    else if (TECHNICAL.test(message)) message = FRIENDLY.server;
+    const err = new ApiError(message, { status: response.status, retryable: transient, code: data.code || '' });
+    err.retryAfter = retryAfter;
+    throw err;
+  }
+  return data;
+}
+
 export async function apiRequest(path, options = {}) {
   const token = localStorage.getItem('plumbpro_token');
   const headers = {
     ...(options.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }),
-    // ngrok's free tier shows an HTML "you are about to visit..." interstitial
-    // in front of every browser request to a tunnel URL until the visitor
-    // clicks through it once. That interstitial is served with a 200 status,
-    // so without this header a fetch here would "succeed" but hand back HTML
-    // instead of JSON — the frontend loads fine (it's a normal page visit),
-    // while every API call silently gets no usable data back. This header
-    // tells ngrok to skip the interstitial for this request; it's ignored
-    // (harmless) by every other host.
+    // ngrok's free tier serves an HTML interstitial in front of tunnel URLs; this header skips it
+    // (ignored by every other host).
     'ngrok-skip-browser-warning': 'true',
     ...(options.headers || {}),
   };
   if (token) headers.Authorization = `Bearer ${token}`;
   const normalizedPath = `/${String(path || '').replace(/^\/+/, '')}`;
-  const response = await fetch(`${API_URL}${normalizedPath}`, { ...options, headers });
-  const contentType = response.headers.get('content-type') || '';
-  if (!contentType.includes('application/json')) {
-    // Something in front of the API (an ngrok interstitial, a misconfigured
-    // proxy, an nginx error page) answered instead of the API itself. Surface
-    // this clearly rather than silently treating it as an empty success.
-    throw new Error(
-      response.ok
-        ? 'The server returned an unexpected response instead of data. If you are accessing this through ngrok, make sure you are using the latest frontend build.'
-        : `Request failed (${response.status}).`
-    );
-  }
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.message || 'Something went wrong.');
-  return data;
+  const url = `${API_URL}${normalizedPath}`;
+  const method = String(options.method || 'GET').toUpperCase();
+  const isGet = method === 'GET' && !options.signal;
+
+  const run = async () => {
+    // Only reads are retried automatically; a write is never silently repeated.
+    const maxTries = method === 'GET' ? 4 : 1;
+    for (let i = 0; ; i++) {
+      try { return await attempt(url, options, headers); }
+      catch (err) {
+        if (!(err instanceof ApiError) || !err.retryable || i >= maxTries - 1) throw err;
+        await sleep(Math.min(4000, (err.retryAfter ? err.retryAfter * 1000 : 500 * 2 ** i)) + Math.random() * 250);
+      }
+    }
+  };
+
+  if (!isGet) return run();
+  const key = `${token || ''}|${url}`;
+  if (inflight.has(key)) return inflight.get(key);
+  const p = run().finally(() => inflight.delete(key));
+  inflight.set(key, p);
+  return p;
 }
 
 export { API_URL };

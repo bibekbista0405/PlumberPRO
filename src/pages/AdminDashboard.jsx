@@ -137,27 +137,31 @@ function AdminDashboard() {
     if (!opts.silent) setLoading(true);
     setError('');
     try {
-      const [statsRes, bookingsRes, usersRes, plumbersRes, servicesRes, messagesRes, reportsRes, analyticsRes, feedbackRes] =
-        await Promise.all([
-          getAdminStats(),
-          getAdminBookings(),
-          getUsers(),
-          getPlumbers(),
-          getAllServices(),
-          getMessages(),
-          getReports(),
-          getAnalytics(analyticsRange),
-          getAllFeedback(),
-        ]);
-      setStats(statsRes.stats || {});
-      setBookings(bookingsRes.bookings || []);
-      setUsers(usersRes.users || []);
-      setPlumbers(plumbersRes.plumbers || []);
-      setServices(servicesRes.services || []);
-      setMessages(messagesRes.messages || []);
-      setReports(reportsRes.reports || []);
-      setAnalyticsData(analyticsRes);
-      setFeedback(feedbackRes.feedback || []);
+      // Load every section independently so one slow/failed call doesn't blank the whole dashboard.
+      const jobs = {
+        stats: getAdminStats(), bookings: getAdminBookings(), users: getUsers(), plumbers: getPlumbers(),
+        services: getAllServices(), messages: getMessages(), reports: getReports(),
+        analytics: getAnalytics(analyticsRange), feedback: getAllFeedback(),
+      };
+      const names = Object.keys(jobs);
+      const settled = await Promise.allSettled(Object.values(jobs));
+      const R = Object.fromEntries(names.map((n, i) => [n, settled[i]]));
+      const ok = (n) => (R[n].status === 'fulfilled' ? R[n].value : null);
+      if (ok('stats')) setStats(ok('stats').stats || {});
+      if (ok('bookings')) setBookings(ok('bookings').bookings || []);
+      if (ok('users')) setUsers(ok('users').users || []);
+      if (ok('plumbers')) setPlumbers(ok('plumbers').plumbers || []);
+      if (ok('services')) setServices(ok('services').services || []);
+      if (ok('messages')) setMessages(ok('messages').messages || []);
+      if (ok('reports')) setReports(ok('reports').reports || []);
+      if (ok('analytics')) setAnalyticsData(ok('analytics'));
+      if (ok('feedback')) setFeedback(ok('feedback').feedback || []);
+      const failed = settled.filter((r) => r.status === 'rejected');
+      if (failed.length && !opts.silent) {
+        setError(failed.length === names.length
+          ? (failed[0].reason?.message || 'Could not load the dashboard.')
+          : 'Some sections could not be refreshed. Showing the latest data we have.');
+      }
     } catch (err) {
       if (!opts.silent) setError(err.message);
     } finally {
@@ -226,11 +230,15 @@ function AdminDashboard() {
   // -- Actions -----------------------------------------------------------
 
   const changeBookingStatus = async (id, value, plumberId) => {
+    setError('');
     try {
-      await updateAdminBooking(id, { status: value, plumber_id: plumberId || null });
-      load();
+      const res = await updateAdminBooking(id, { status: value, plumber_id: plumberId || null });
+      // Update the row from the server's answer instead of re-fetching every section.
+      if (res?.booking) setBookings((list) => list.map((b) => (b.id === id ? { ...b, ...res.booking } : b)));
+      getAdminStats().then((r) => setStats(r.stats || {})).catch(() => {});
     } catch (err) {
       setError(err.message);
+      load({ silent: true });
     }
   };
 
@@ -416,7 +424,15 @@ function AdminDashboard() {
           onOpenPalette={() => setPaletteOpen(true)}
         />
 
-        {error && <div className="form-error">{error}</div>}
+        {error && (
+          <div className="form-error" role="alert" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+            <span>{error}</span>
+            <span style={{ display: 'flex', gap: 8 }}>
+              <button type="button" className="btn btn-sm" onClick={() => load()}>Try again</button>
+              <button type="button" className="btn btn-sm" onClick={() => setError('')}>Dismiss</button>
+            </span>
+          </div>
+        )}
 
         {loading ? (
           <div className="admin-loading"><span className="spinner" />Loading live data…</div>
@@ -837,9 +853,14 @@ function BookingTable({ bookings, plumbers, onStatus }) {
                   onChange={(e) => { const id = Number(e.target.value); if (id) onStatus(b.id, 'assigned', id); }}
                 >
                   <option value="">{b.plumber_name || 'Assign plumber'}</option>
-                  {plumbers.filter((p) => p.status === 'active').map((p) => (
-                    <option key={p.id} value={p.id}>{p.name}{p.verified ? ' ✓' : ''}</option>
-                  ))}
+                  {plumbers.filter((p) => p.status === 'active').map((p) => {
+                    const assignable = !!p.verified && p.available !== 0 && p.available !== false;
+                    return (
+                      <option key={p.id} value={p.id} disabled={!assignable}>
+                        {p.name}{p.verified ? ' ✓' : ' (not verified)'}{p.verified && !assignable ? ' (unavailable)' : ''}
+                      </option>
+                    );
+                  })}
                 </select>
               </td>
             </tr>

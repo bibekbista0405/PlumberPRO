@@ -156,7 +156,7 @@ export function Explore() {
         <div className="hscroll" style={{ paddingTop: 8 }}>{TRADES.map((t) => <button key={t} className={`chip ${trade === t ? 'on' : ''}`} onClick={() => setTrade(t)}>{t}</button>)}</div>
         {hasGps && <div style={{ padding: '8px 18px 0' }}><Segmented value={radius} onChange={setRadius} options={[5, 10, 25, 50].map((n) => ({ value: n, label: `${n} km` }))} /></div>}
         <div style={{ padding: '16px 18px 0' }}>
-          {res.loading ? [0, 1, 2, 3].map((i) => <CardSkeleton key={i} />) : res.error && !list.length ? <Empty art={<EmptyArt icon="alert" />} title="Couldn’t load plumbers" text={res.error.message} /> :
+          {res.loading ? [0, 1, 2, 3].map((i) => <CardSkeleton key={i} />) : res.error && !list.length ? <Empty art={<EmptyArt icon="alert" />} title="Couldn’t load plumbers" text={res.error.message} action={<button className="btn sm" onClick={res.reload}>Try again</button>} /> :
             list.length ? <motion.div variants={stagger} initial="hidden" animate="show" key={nearbyKey(geo, radius, dq, service)}>
               <div className="sub" style={{ fontWeight: 700, marginBottom: 10 }}>{list.length} {list.length === 1 ? 'plumber' : 'plumbers'}{hasGps ? ` within ${radius} km` : ''}</div>
               {list.map((p) => <motion.div key={p.id} variants={rise}><PlumberRow p={p} onOpen={() => nav.push('PlumberDetail', { id: p.id })} /></motion.div>)}

@@ -1,4 +1,5 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { motion, AnimatePresence, animate, useMotionValue, useTransform, useDragControls } from 'framer-motion';
 import Icon from './Icon';
 import { haptic } from '../lib/native';
@@ -97,7 +98,8 @@ export function Empty({ art, title, text, action }) {
 export function Sheet({ open, onClose, children, title }) {
   const controls = useDragControls();
   useBackHandler(open ? () => { onClose(); return true; } : null);
-  return (
+  const host = typeof document !== 'undefined' ? document.getElementById('overlay-root') : null;
+  const view = (
     <AnimatePresence>
       {open && <>
         <motion.div key="scrim" className="scrim" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose} />
@@ -111,6 +113,7 @@ export function Sheet({ open, onClose, children, title }) {
       </>}
     </AnimatePresence>
   );
+  return host ? createPortal(view, host) : view;
 }
 
 // Scroll screen: compact header that blurs in while a large title scrolls away, plus pull-to-refresh.

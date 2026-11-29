@@ -36,6 +36,12 @@ if (sslEnabled) {
   }
 }
 
+// Serverless platforms (Vercel) start many short-lived instances, each with its own pool.
+// A pool of 10 per instance quickly exhausts a small managed database ("remaining connection
+// slots are reserved for roles with the SUPERUSER attribute"), so default to a tiny pool there.
+const onServerless = !!(process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME);
+const poolMax = Math.max(1, Number(process.env.PGPOOL_MAX || (onServerless ? 2 : 10)));
+
 const pgPool = new Pool({
   host: process.env.PGHOST,
   port: Number(process.env.PGPORT || 5432),
@@ -43,11 +49,39 @@ const pgPool = new Pool({
   password: process.env.PGPASSWORD,
   database: process.env.PGDATABASE,
   ssl,
-  max: Number(process.env.PGPOOL_MAX || 10),
-  idleTimeoutMillis: 30000,
-  connectionTimeoutMillis: Number(process.env.PGCONNECT_TIMEOUT_MS || 15000),
+  max: poolMax,
+  // release idle connections quickly on serverless so frozen instances don't hold slots
+  idleTimeoutMillis: Number(process.env.PGIDLE_TIMEOUT_MS || (onServerless ? 5000 : 30000)),
+  connectionTimeoutMillis: Number(process.env.PGCONNECT_TIMEOUT_MS || (onServerless ? 8000 : 15000)),
+  allowExitOnIdle: onServerless,
   application_name: 'PlumbPro API',
 });
+
+// Errors that mean "the database is momentarily unavailable / full", not "your request is wrong".
+const TRANSIENT_CODES = new Set(['53300', '53400', '57P01', '57P02', '57P03', '08000', '08001', '08003', '08004', '08006', '08P01', 'ECONNRESET', 'ECONNREFUSED', 'ETIMEDOUT', 'EPIPE', 'ENOTFOUND', 'EAI_AGAIN']);
+function isTransientDbError(err) {
+  if (!err) return false;
+  if (err.transient) return true;
+  if (TRANSIENT_CODES.has(err.code)) return true;
+  return /remaining connection slots|too many (clients|connections)|timeout exceeded when trying to connect|connection terminated|Connection terminated|server closed the connection|the database system is (starting up|shutting down)|ECONNRESET/i.test(err.message || '');
+}
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// Getting a connection is always safe to retry (nothing has been sent yet). Back off with a little jitter.
+async function acquire() {
+  const attempts = Number(process.env.PGACQUIRE_RETRIES || 4);
+  let lastErr;
+  for (let i = 0; i < attempts; i++) {
+    try { return await pgPool.connect(); }
+    catch (err) {
+      lastErr = err;
+      if (!isTransientDbError(err) || i === attempts - 1) break;
+      await sleep(150 * 2 ** i + Math.random() * 120);
+    }
+  }
+  if (isTransientDbError(lastErr)) lastErr.transient = true;
+  throw lastErr;
+}
 
 function toPostgres(sql, values = []) {
   let index = 0;
@@ -86,8 +120,13 @@ function wrapClient(client) {
 }
 
 const pool = {
-  async query(sql, values = []) { return wrapClient(pgPool).query(sql, values); },
-  async getConnection() { return wrapClient(await pgPool.connect()); },
+  async query(sql, values = []) {
+    const client = await acquire();
+    try { return await wrapClient(client).query(sql, values); }
+    catch (err) { if (isTransientDbError(err)) err.transient = true; throw err; }
+    finally { client.release(); }
+  },
+  async getConnection() { return wrapClient(await acquire()); },
   async end() { await pgPool.end(); },
 };
 
@@ -96,4 +135,4 @@ async function testConnection() {
   return result.rows[0];
 }
 
-module.exports = { pool, testConnection };
+module.exports = { pool, testConnection, isTransientDbError };

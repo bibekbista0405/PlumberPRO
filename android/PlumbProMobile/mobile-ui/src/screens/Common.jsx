@@ -163,7 +163,7 @@ export function BookingDetail({ id, pop }) {
   };
 
   if (loading && !b) return <Screen onBack={pop} large="Booking"><div style={{ padding: 18 }}><CardSkeleton /><CardSkeleton /></div></Screen>;
-  if (!b) return <Screen onBack={pop} large="Booking"><Empty art={<EmptyArt icon="alert" />} title="Couldn’t open this booking" text={error?.message} /></Screen>;
+  if (!b) return <Screen onBack={pop} large="Booking"><Empty art={<EmptyArt icon="alert" />} title="Couldn’t open this booking" text={error?.message} action={<button className="btn sm" onClick={reload}>Try again</button>} /></Screen>;
 
   const s = STATUS[b.status] || { label: b.status, tone: 'gray', step: 0 };
   const dead = s.step === -1;
@@ -286,17 +286,26 @@ function ReviewSheet({ open, onClose, booking, onDone }) {
 
 /* ---------- Profile tab ---------- */
 export function ProfileTab() {
-  const { user, logout } = useAuth(); const theme = useTheme(); const nav = useNav(); const geo = useGeo(); const toast = useToast();
+  const { user, logout, updateUser } = useAuth(); const theme = useTheme(); const nav = useNav(); const geo = useGeo(); const toast = useToast();
   const isPlumber = user.role === 'plumber';
   const prof = useData(isPlumber ? 'myprofile' : null, api.myProfile, { enabled: isPlumber });
   const [out, setOut] = useState(false); const [about, setAbout] = useState(false); const [busy, setBusy] = useState(false);
-  const fileRef = useRef(null);
+  const fileRef = useRef(null); const camRef = useRef(null); const [photoSheet, setPhotoSheet] = useState(false);
   const [push, setPush] = useState('unavailable');
   useEffect(() => { pushStatus().then(setPush); }, []);
-  const photo = prof.data?.profile?.photo_url;
+  const photo = isPlumber ? prof.data?.profile?.photo_url : user.photo_url;
   const changePhoto = async (file) => {
-    if (!file) return; setBusy(true);
-    try { await api.uploadMyPhoto(await prepareImage(file)); haptic.success(); toast('Profile photo updated', 'success'); await prof.reload(); }
+    if (!file) return; setBusy(true); setPhotoSheet(false);
+    try {
+      const img = await prepareImage(file);
+      if (isPlumber) { await api.uploadMyPhoto(img); await prof.reload(); }
+      else { const r = await api.uploadMyAvatar(img); updateUser({ photo_url: r.photo_url }); }
+      haptic.success(); toast('Profile photo updated', 'success');
+    } catch (e) { haptic.error(); toast(e.message, 'error'); } finally { setBusy(false); }
+  };
+  const removePhoto = async () => {
+    setBusy(true); setPhotoSheet(false);
+    try { await api.removeMyAvatar(); updateUser({ photo_url: null }); toast('Photo removed', 'success'); }
     catch (e) { toast(e.message, 'error'); } finally { setBusy(false); }
   };
   const Row = ({ icon, label, sub, onClick, danger, right }) => (
@@ -309,11 +318,10 @@ export function ProfileTab() {
       <motion.div variants={stagger} initial="hidden" animate="show" style={{ padding: '0 18px' }}>
         <motion.div variants={rise} className="card" style={{ padding: 18, display: 'flex', gap: 16, alignItems: 'center', marginBottom: 16 }}>
           <div style={{ position: 'relative' }}>
-            <Avatar name={user.name} src={photo} size={72} />
-            {isPlumber && <>
-              <input ref={fileRef} type="file" accept="image/*" hidden onChange={(e) => { changePhoto(e.target.files?.[0]); e.target.value = ''; }} />
-              <button onClick={() => fileRef.current.click()} aria-label="Change photo" style={{ position: 'absolute', right: -4, bottom: -4, width: 30, height: 30, borderRadius: 15, background: 'var(--primary)', color: '#fff', display: 'grid', placeItems: 'center', border: '3px solid var(--surface)' }}>{busy ? <span className="spin" style={{ width: 13, height: 13 }} /> : <Icon name="camera" size={14} />}</button>
-            </>}
+            <button onClick={() => setPhotoSheet(true)} aria-label="Change profile photo" style={{ display: 'block', borderRadius: '50%' }}><Avatar name={user.name} src={photo} size={72} /></button>
+            <input ref={fileRef} type="file" accept="image/*" hidden onChange={(e) => { changePhoto(e.target.files?.[0]); e.target.value = ''; }} />
+            <input ref={camRef} type="file" accept="image/*" capture="user" hidden onChange={(e) => { changePhoto(e.target.files?.[0]); e.target.value = ''; }} />
+            <button onClick={() => setPhotoSheet(true)} aria-label="Change photo" style={{ position: 'absolute', right: -4, bottom: -4, width: 30, height: 30, borderRadius: 15, background: 'var(--primary)', color: '#fff', display: 'grid', placeItems: 'center', border: '3px solid var(--surface)' }}>{busy ? <span className="spin" style={{ width: 13, height: 13 }} /> : <Icon name="camera" size={14} />}</button>
           </div>
           <div style={{ minWidth: 0 }}><b style={{ fontSize: 20, letterSpacing: '-.03em', display: 'block', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{user.name}</b><div className="sub" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{user.email}</div><span className="pill teal" style={{ marginTop: 6 }}>{isPlumber ? (prof.data?.profile?.verified ? 'Verified plumber' : 'Plumber') : 'Customer'}</span></div>
         </motion.div>
@@ -337,6 +345,13 @@ export function ProfileTab() {
         </motion.div>
       </motion.div>
       <Sheet open={out} onClose={() => setOut(false)} title="Sign out?"><p className="sub" style={{ marginBottom: 16 }}>You can sign back in anytime.</p><div style={{ display: 'grid', gap: 10 }}><Button variant="danger" onClick={() => { haptic.warn(); logout(); }}>Sign out</Button><Button variant="ghost" onClick={() => setOut(false)}>Stay signed in</Button></div></Sheet>
+      <Sheet open={photoSheet} onClose={() => setPhotoSheet(false)} title="Profile photo">
+        <div style={{ display: 'grid', gap: 10 }}>
+          <Button icon="camera" onClick={() => camRef.current?.click()}>Take a photo</Button>
+          <Button variant="soft" icon="image" onClick={() => fileRef.current?.click()}>Choose from gallery</Button>
+          {!isPlumber && photo && <Button variant="ghost" onClick={removePhoto}>Remove photo</Button>}
+        </div>
+      </Sheet>
       <Sheet open={about} onClose={() => setAbout(false)} title="PlumbPro"><p className="sub" style={{ lineHeight: 1.55, marginBottom: 12 }}>Find verified plumbers near you, book a visit, chat and follow the job until it’s done.</p><p className="sub">App version 1.0.0 · UI build {typeof __BUILD__ !== 'undefined' ? __BUILD__ : 'dev'}</p></Sheet>
     </Screen>
   );

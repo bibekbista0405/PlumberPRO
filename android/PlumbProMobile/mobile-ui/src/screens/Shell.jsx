@@ -4,7 +4,8 @@ import Icon from '../ui/Icon';
 import { Button, Screen } from '../ui/kit';
 import { EmptyArt } from '../ui/art';
 import { useAuth } from '../state/app';
-import { useNav } from '../state/nav';
+import { useNav, useBackHandler } from '../state/nav';
+import { Boundary } from '../ui/guard';
 import { useData, bump } from '../state/data';
 import { useToast } from '../state/app';
 import { api } from '../lib/api';
@@ -42,7 +43,7 @@ function StackLayer({ item, index, top, count, onPop }) {
       style={{ zIndex: 50 + index }} drag={top ? 'x' : false} dragControls={controls} dragListener={false} dragConstraints={{ left: 0, right: 0 }} dragElastic={{ left: 0, right: 1 }} dragSnapToOrigin
       onDragEnd={(_, i) => { if (i.offset.x > 110 || i.velocity.x > 520) onPop(); }}>
       {top && <div className="edge" onPointerDown={(e) => controls.start(e)} />}
-      {(user || PUBLIC.has(item.name)) && <Comp {...item.props} pop={onPop} replace={nav.replace} />}
+      {(user || PUBLIC.has(item.name)) && <Boundary onBack={onPop}><Comp {...item.props} pop={onPop} replace={nav.replace} /></Boundary>}
       {!top && <div style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,.18)', pointerEvents: 'none' }} />}
     </motion.div>
   );
@@ -56,6 +57,13 @@ export default function Shell({ openAuth }) {
   const toast = useToast();
   const visited = useRef(new Set(['home']));
   useEffect(() => { if (openAuth) nav.push('Auth', { mode: 'login' }); }, [openAuth]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Press back twice at the very top level to leave the app (instead of exiting by accident).
+  const lastBack = useRef(0);
+  useBackHandler(nav.stack.length === 0 && nav.tab === 'home' ? () => {
+    const now = Date.now();
+    if (now - lastBack.current < 2000) return false;
+    lastBack.current = now; toast('Press back again to exit'); return true;
+  } : null);
   const prevUser = useRef(user);
   useEffect(() => { if (prevUser.current && !user) { visited.current = new Set(['home']); nav.setTab('home'); } prevUser.current = user; }, [user, nav]);
   useEffect(() => {
@@ -77,12 +85,12 @@ export default function Shell({ openAuth }) {
     <div className="app" style={{ position: 'absolute' }}>
       <motion.div className="layer" animate={{ x: hasStack ? '-26%' : 0 }} transition={{ type: 'spring', stiffness: 380, damping: 40 }}>
         {tabs.map(([key, , , Comp]) => visited.current.has(key) && (
-          <motion.div key={`${group}-${key}`} className="layer" initial={false} animate={{ opacity: nav.tab === key ? 1 : 0, scale: nav.tab === key ? 1 : .985 }} transition={{ duration: .22 }} style={{ pointerEvents: nav.tab === key ? 'auto' : 'none', visibility: nav.tab === key ? 'visible' : 'hidden' }}><Comp /></motion.div>))}
+          <motion.div key={`${group}-${key}`} className="layer" initial={false} animate={{ opacity: nav.tab === key ? 1 : 0, scale: nav.tab === key ? 1 : .985 }} transition={{ duration: .22 }} data-tab={key} style={{ pointerEvents: nav.tab === key ? 'auto' : 'none', visibility: nav.tab === key ? 'visible' : 'hidden' }}><Boundary><Comp /></Boundary></motion.div>))}
         <div className="tabbar" role="tablist">
           {tabs.map(([key, label, icon]) => {
             const on = nav.tab === key;
             return (
-              <button key={key} role="tab" aria-selected={on} className={`tab ${on ? 'on' : ''}`} onClick={() => nav.setTab(key)}>
+              <button key={key} role="tab" aria-selected={on} className={`tab ${on ? 'on' : ''}`} onClick={() => { if (on && !hasStack) document.querySelector(`[data-tab="${key}"] .scroll`)?.scrollTo({ top: 0, behavior: 'smooth' }); else nav.setTab(key); }}>
                 {on && <motion.span layoutId="tab-blob" className="tab-blob" transition={{ type: 'spring', stiffness: 420, damping: 34 }} />}
                 <span className="tab-in">
                   <motion.span animate={{ y: on ? -1 : 0, scale: on ? 1.1 : 1 }} transition={{ type: 'spring', stiffness: 500, damping: 18 }} style={{ position: 'relative', display: 'grid' }}>
