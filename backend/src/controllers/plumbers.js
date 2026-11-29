@@ -2,6 +2,7 @@ const { pool } = require('../config/db');
 const { sanitizeFields } = require('../utils/sanitize');
 const { saveImage, deleteByUrl } = require('../utils/imageStore');
 const { trackEvent } = require('../utils/analytics');
+const { verifiedSql } = require('../config/policy');
 
 const profileFields = `
   u.id, u.name, u.email, u.phone, u.status, u.created_at,
@@ -48,72 +49,87 @@ async function searchPlumbers(req, res, next) {
     const hasCoords = latValue !== null && lngValue !== null;
     const radius = Math.min(Math.max(Number(req.query.radius) || 25, 1), 100);
     // Area names derived from the searcher's position (e.g. "Baneshwor,Kathmandu").
-    // Used so verified plumbers who listed only a text service area, with no saved
-    // coordinates, are still found instead of silently dropped from "near me".
+    // Used so plumbers who listed only a text service area, with no saved coordinates,
+    // are still found instead of silently dropped from "near me".
     const areas = hasCoords
       ? String(req.query.area || '').split(',').map((v) => v.trim()).filter((v) => v.length >= 3 && v.length <= 60).slice(0, 5)
       : [];
-
-    const where = [`u.role = 'plumber'`, `u.status = 'active'`, `pp.available = 1`, `pp.verified = 1`];
-    const whereParams = [];
-
-    if (q) {
-      where.push(`(pp.location_name ILIKE ? OR pp.profession ILIKE ? OR u.name ILIKE ?)`);
-      const term = `%${escapeLike(q)}%`;
-      whereParams.push(term, term, term);
-    }
-
     const service = String(req.query.service || '').trim();
-    if (service) {
-      where.push(`(pp.profession ILIKE ? OR pp.bio ILIKE ?)`);
-      const term = `%${escapeLike(service)}%`;
-      whereParams.push(term, term);
+
+    // geo: true  -> only plumbers that cover the searcher's position
+    // geo: false -> every available plumber, nearest first (used when nothing is in range)
+    const run = async (geo) => {
+      const where = [`u.role = 'plumber'`, `u.status = 'active'`, `pp.available = 1`];
+      const whereParams = [];
+      if (verifiedSql()) where.push(verifiedSql().replace(/^ AND /, ''));
+
+      if (q) {
+        where.push(`(pp.location_name ILIKE ? OR pp.profession ILIKE ? OR u.name ILIKE ?)`);
+        const term = `%${escapeLike(q)}%`;
+        whereParams.push(term, term, term);
+      }
+      if (service) {
+        // A service filter is a soft preference: match the trade or the bio, but a plumber who
+        // listed only a generic profession such as "Plumber" still qualifies.
+        where.push(`(pp.profession ILIKE ? OR pp.bio ILIKE ? OR pp.profession ILIKE ?)`);
+        const term = `%${escapeLike(service)}%`;
+        whereParams.push(term, term, '%plumb%');
+      }
+
+      let selectDistance = `NULL::float AS distance_km, FALSE AS area_match`;
+      const selectParams = [];
+      let order = '';
+      if (hasCoords) {
+        const distance = HAVERSINE_SQL;
+        if (geo) {
+          const areaClause = areas.length ? areas.map(() => `pp.location_name ILIKE ?`).join(' OR ') : 'FALSE';
+          const areaParams = areas.map((v) => `%${escapeLike(v)}%`);
+          where.push(`(
+            (pp.latitude IS NOT NULL AND pp.longitude IS NOT NULL
+              AND ${distance} <= ?
+              AND (pp.service_radius_km IS NULL OR ${distance} <= pp.service_radius_km OR pp.can_travel = 1))
+            OR ((pp.latitude IS NULL OR pp.longitude IS NULL) AND (${areaClause}))
+          )`);
+          whereParams.push(latValue, latValue, lngValue, radius, latValue, latValue, lngValue, ...areaParams);
+        }
+        selectDistance = `CASE WHEN pp.latitude IS NOT NULL AND pp.longitude IS NOT NULL THEN ${distance} END AS distance_km,
+          (pp.latitude IS NULL OR pp.longitude IS NULL) AS area_match`;
+        selectParams.push(latValue, latValue, lngValue);
+        order = 'distance_km ASC NULLS LAST, ';
+      }
+      const sql = `
+        SELECT ${profileFields},
+          COALESCE(r.rating, 0) AS rating, COALESCE(r.review_count, 0) AS review_count,
+          ${selectDistance}
+        FROM users u
+        LEFT JOIN plumber_profiles pp ON pp.user_id = u.id
+        ${ratingJoin}
+        WHERE ${where.join(' AND ')}
+        ORDER BY ${order}pp.verified DESC, rating DESC, review_count DESC, u.name ASC
+        LIMIT ${geo ? 30 : 12}`;
+      const [rows] = await pool.query(sql, [...selectParams, ...whereParams]);
+      return rows;
+    };
+
+    let rows = await run(true);
+    let widened = false;
+    if (!rows.length && hasCoords) { rows = await run(false); widened = rows.length > 0; }
+
+    let platformTotal = null;
+    if (!rows.length) {
+      const [[t]] = await pool.query(`SELECT COUNT(*) AS total FROM users u JOIN plumber_profiles pp ON pp.user_id = u.id WHERE u.role = 'plumber' AND u.status = 'active'`);
+      const [[a]] = await pool.query(`SELECT COUNT(*) AS total FROM users u JOIN plumber_profiles pp ON pp.user_id = u.id WHERE u.role = 'plumber' AND u.status = 'active' AND pp.available = 1`);
+      platformTotal = { plumbers: Number(t.total), available: Number(a.total) };
     }
 
-    let selectDistance = `NULL::float AS distance_km, FALSE AS area_match`;
-    const selectParams = [];
-    let order = '';
-    if (hasCoords) {
-      const distance = HAVERSINE_SQL;
-      // Coordinates present: within the searcher's radius and the plumber's own
-      // coverage (or willing to travel). No coordinates: fall back to area-name match.
-      const areaClause = areas.length ? areas.map(() => `pp.location_name ILIKE ?`).join(' OR ') : 'FALSE';
-      const areaParams = areas.map((v) => `%${escapeLike(v)}%`);
-      where.push(`(
-        (pp.latitude IS NOT NULL AND pp.longitude IS NOT NULL
-          AND ${distance} <= ?
-          AND (pp.service_radius_km IS NULL OR ${distance} <= pp.service_radius_km OR pp.can_travel = 1))
-        OR ((pp.latitude IS NULL OR pp.longitude IS NULL) AND (${areaClause}))
-      )`);
-      whereParams.push(latValue, latValue, lngValue, radius, latValue, latValue, lngValue, ...areaParams);
-      selectDistance = `CASE WHEN pp.latitude IS NOT NULL AND pp.longitude IS NOT NULL THEN ${distance} END AS distance_km,
-        (pp.latitude IS NULL OR pp.longitude IS NULL) AS area_match`;
-      selectParams.push(latValue, latValue, lngValue);
-      order = 'distance_km ASC NULLS LAST, ';
-    }
-
-    const sql = `
-      SELECT
-        ${profileFields},
-        COALESCE(r.rating, 0) AS rating,
-        COALESCE(r.review_count, 0) AS review_count,
-        ${selectDistance}
-      FROM users u
-      LEFT JOIN plumber_profiles pp ON pp.user_id = u.id
-      ${ratingJoin}
-      WHERE ${where.join(' AND ')}
-      ORDER BY ${order}pp.verified DESC, rating DESC, review_count DESC, u.name ASC
-      LIMIT 30
-    `;
-
-    const [rows] = await pool.query(sql, [...selectParams, ...whereParams]);
     // Never expose a plumber's exact saved coordinates to the public search.
     const plumbers = rows.map(({ latitude, longitude, email, phone, ...rest }) => ({
       ...rest,
       distance_km: rest.distance_km === null || rest.distance_km === undefined ? null : Math.round(Number(rest.distance_km) * 10) / 10,
+      outside_area: widened,
     }));
-    trackEvent('plumber_search', req.user?.id || null, { has_location: hasCoords, has_service_filter: Boolean(service), result_count: plumbers.length });
-    res.json({ plumbers });
+    trackEvent('plumber_search', req.user?.id || null, { has_location: hasCoords, has_service_filter: Boolean(service), result_count: plumbers.length, widened });
+    res.json({ plumbers, meta: { widened, radius_km: radius, searched_by_location: hasCoords, platform: platformTotal } });
   } catch (err) {
     next(err);
   }
@@ -135,7 +151,7 @@ async function getPublicProfile(req, res, next) {
       FROM users u
       LEFT JOIN plumber_profiles pp ON pp.user_id = u.id
       ${ratingJoin}
-      WHERE u.id = ? AND u.role = 'plumber' AND u.status = 'active' AND pp.verified = 1
+      WHERE u.id = ? AND u.role = 'plumber' AND u.status = 'active'${verifiedSql()}
       LIMIT 1
     `, [req.params.id]);
     if (!rows.length || !rows[0].profession) return res.status(404).json({ message: 'Plumber not found.' });

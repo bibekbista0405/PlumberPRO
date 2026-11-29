@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 import Icon from '../ui/Icon';
-import { Screen, Avatar, Counter, CardSkeleton, Skeleton, Segmented, Empty, StatusPill, stagger, rise, softSpring } from '../ui/kit';
+import { Screen, Avatar, Counter, CardSkeleton, Skeleton, Segmented, Empty, Button, StatusPill, stagger, rise, softSpring } from '../ui/kit';
 import { Waves, EmptyArt } from '../ui/art';
 import { PlumberRow, LocationSheet } from '../ui/shared';
 import { useAuth, useGeo } from '../state/app';
@@ -33,10 +33,30 @@ export const LocationChip = ({ onClick }) => {
 function nearbyKey(geo, radius, q = '', service = '') {
   return `search:${q}|${service}|${geo?.lat ?? ''}|${geo?.lng ?? ''}|${geo?.manual ? geo.label : ''}|${radius}`;
 }
-function nearbyParams(geo, radius, q = '', service = '') {
+export function nearbyParams(geo, radius, q = '', service = '') {
   const p = { q: q || (geo?.manual ? geo.label : ''), service };
   if (geo?.lat != null && geo?.lng != null) { p.lat = geo.lat; p.lng = geo.lng; p.radius = radius; if (geo.areas?.length) p.area = geo.areas.slice(0, 5).join(','); }
   return p;
+}
+
+// Explains an empty or widened search honestly and always leaves the customer a way forward.
+function SearchNotice({ meta, hasGps, radius, count }) {
+  const nav = useNav();
+  if (meta?.widened && count) return (
+    <div className="card" style={{ padding: 14, marginBottom: 14, display: 'flex', gap: 10, alignItems: 'center', background: 'var(--accent-soft)' }}>
+      <Icon name="info" size={20} style={{ color: 'var(--accent)', flex: 'none' }} />
+      <span style={{ fontSize: 13.5, lineHeight: 1.35 }}><b>Nobody within {radius} km.</b> Showing the nearest plumbers instead. You can also book “any available plumber” and we’ll match you.</span>
+    </div>);
+  return null;
+}
+function NoPlumbers({ meta, hasGps, onReload }) {
+  const nav = useNav();
+  const none = meta?.platform && meta.platform.available === 0;
+  return (
+    <Empty art={<EmptyArt icon="search" />} title={none ? 'No plumbers have joined yet' : 'No plumbers match this search'}
+      text={none ? 'You can still send a request. Our team will assign a plumber and notify you.' : hasGps ? 'Try a wider distance, another trade, or let us match you with an available plumber.' : 'Try another search, enable location, or let us match you with an available plumber.'}
+      action={<div style={{ display: 'grid', gap: 10, width: 260 }}><Button onClick={() => nav.push('BookingFlow', {})}>Book without choosing</Button>{onReload && <button className="link" onClick={onReload}>Search again</button>}</div>} />
+  );
 }
 
 export function Home() {
@@ -92,10 +112,10 @@ export function Home() {
               </motion.button>))}
           </motion.div>
 
-          <motion.div variants={rise} className="section"><h2>{geo?.lat != null ? 'Plumbers near you' : 'Top plumbers'}</h2><button className="link" onClick={() => nav.setTab('explore')}>See all</button></motion.div>
+          <motion.div variants={rise} className="section"><h2>{geo?.lat != null && !near.data?.meta?.widened ? 'Plumbers near you' : geo?.lat != null ? 'Nearest plumbers' : 'Top plumbers'}</h2><button className="link" onClick={() => nav.setTab('explore')}>See all</button></motion.div>
           <motion.div variants={rise} className="hscroll">
             {near.loading ? [0, 1, 2].map((i) => <Skeleton key={i} w={168} h={150} r={22} />) : list.length ? list.slice(0, 8).map((p) => <PlumberRow key={p.id} p={p} compact onOpen={open} />) :
-              <div className="card sub" style={{ padding: 18, width: 'calc(100vw - 36px)' }}>{geo ? 'No verified plumbers found here yet. Try a wider area in Explore.' : 'Set your location to see plumbers close to you.'}</div>}
+              <div className="card" style={{ padding: 18, width: 'calc(100vw - 36px)' }}><span className="sub">{geo ? 'No plumbers listed here yet.' : 'Set your location to see plumbers close to you.'}</span><div style={{ marginTop: 10 }}><Button size="sm" onClick={() => nav.push('BookingFlow', {})}>Book without choosing</Button></div></div>}
           </motion.div>
 
           {stats.data && <motion.div variants={rise} style={{ padding: '22px 18px 0' }}>
@@ -158,9 +178,10 @@ export function Explore() {
         <div style={{ padding: '16px 18px 0' }}>
           {res.loading ? [0, 1, 2, 3].map((i) => <CardSkeleton key={i} />) : res.error && !list.length ? <Empty art={<EmptyArt icon="alert" />} title="Couldn’t load plumbers" text={res.error.message} action={<button className="btn sm" onClick={res.reload}>Try again</button>} /> :
             list.length ? <motion.div variants={stagger} initial="hidden" animate="show" key={nearbyKey(geo, radius, dq, service)}>
-              <div className="sub" style={{ fontWeight: 700, marginBottom: 10 }}>{list.length} {list.length === 1 ? 'plumber' : 'plumbers'}{hasGps ? ` within ${radius} km` : ''}</div>
+              <SearchNotice meta={res.data?.meta} hasGps={hasGps} radius={radius} count={list.length} />
+              <div className="sub" style={{ fontWeight: 700, marginBottom: 10 }}>{list.length} {list.length === 1 ? 'plumber' : 'plumbers'}{hasGps && !res.data?.meta?.widened ? ` within ${radius} km` : hasGps ? ' nearest to you' : ''}</div>
               {list.map((p) => <motion.div key={p.id} variants={rise}><PlumberRow p={p} onOpen={() => nav.push('PlumberDetail', { id: p.id })} /></motion.div>)}
-            </motion.div> : <Empty art={<EmptyArt icon="search" />} title="No plumbers found" text={hasGps ? 'Try a wider distance, or another trade.' : 'Try another search, or enable location to see who is nearby.'} />}
+            </motion.div> : <NoPlumbers meta={res.data?.meta} hasGps={hasGps} onReload={res.reload} />}
         </div>
       </Screen>
       <LocationSheet open={locOpen} onClose={() => setLocOpen(false)} />

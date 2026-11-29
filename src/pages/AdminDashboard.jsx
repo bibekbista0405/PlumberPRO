@@ -937,7 +937,7 @@ function PlumbersTab({ plumbers, onVerify, onCreated }) {
     <>
       <Panel
         title="Plumber verification"
-        text="Review professional details and decide which real plumber profiles get the verified badge. Unverified plumbers still appear in search — verification is a trust signal, not a visibility gate."
+        text="Review professional details and decide which plumber profiles get the verified badge. Unverified plumbers still appear in search and can be booked — verification is a trust signal that ranks them higher."
       >
         <div className="table-wrap admin-table">
           <table>

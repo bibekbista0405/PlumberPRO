@@ -1,3 +1,4 @@
+const { verifiedSql, requireVerified } = require('../config/policy');
 const { pool } = require('../config/db');
 const { createNotification } = require('./notifications');
 const { sendPush } = require('../utils/push');
@@ -67,7 +68,7 @@ async function createBooking(req, res, next) {
 
     if (plumber_id) {
       const [plumbers] = await connection.query(`SELECT u.id FROM users u JOIN plumber_profiles pp ON pp.user_id=u.id
-        WHERE u.id=? AND u.role='plumber' AND u.status='active' AND pp.available=1 AND pp.verified=1`, [normalizedPlumberId]);
+        WHERE u.id=? AND u.role='plumber' AND u.status='active' AND pp.available=1${verifiedSql()}`, [normalizedPlumberId]);
       if (!plumbers.length) return res.status(400).json({ message: 'Selected plumber is unavailable right now.' });
     }
 
@@ -177,7 +178,7 @@ async function updateBooking(req, res, next) {
     }
     if (plumber_id) {
       const [plumbers] = await connection.query(
-        'SELECT u.id FROM users u JOIN plumber_profiles pp ON pp.user_id = u.id WHERE u.id = ? AND u.role = ? AND u.status = ? AND pp.verified = 1 AND pp.available = 1',
+        `SELECT u.id FROM users u JOIN plumber_profiles pp ON pp.user_id = u.id WHERE u.id = ? AND u.role = ? AND u.status = ? AND pp.available = 1${verifiedSql()}`,
         [normalizedPlumberId, 'plumber', 'active']
       );
       if (!plumbers.length) {
@@ -243,9 +244,9 @@ async function plumberUpdateBooking(req, res, next) {
     }
 
     if (status === 'confirmed') {
-      if (!profiles.length || !Number(profiles[0].available) || !Number(profiles[0].verified)) {
+      if (!profiles.length || !Number(profiles[0].available) || (requireVerified && !Number(profiles[0].verified))) {
         await connection.rollback(); transactionStarted = false;
-        return res.status(409).json({ message: 'Your profile must be verified and available before accepting new jobs.' });
+        return res.status(409).json({ message: 'Your profile must be available (and verified, when required) before accepting new jobs.' });
       }
       const [conflicts] = await connection.query(
         `SELECT id FROM bookings WHERE plumber_id = ? AND id <> ? AND booking_date = ? AND booking_time = ? AND status IN (${ACTIVE_STATUSES.map(() => '?').join(',')}) LIMIT 1`,

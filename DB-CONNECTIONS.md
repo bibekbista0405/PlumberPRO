@@ -14,3 +14,18 @@
 3. Check the `/api/health` endpoint; it reports `database: unavailable` while slots are exhausted.
 
 Note: the `401` on `/api/auth/login` in the console is a normal "wrong email or password" answer, not a bug.
+
+---
+
+# "I can't see any plumbers" - how plumber search works now
+
+**Causes found**
+1. Search, the public profile, booking and admin assignment all required `verified = 1`, so every newly registered plumber was invisible until an admin verified them (and editing key profile fields resets verification). The admin page already described verification as "a trust signal, not a visibility gate", so the backend contradicted it.
+2. With "near me" the search only returned plumbers inside the radius, with nothing when no one was close; the app showed an empty list and no way forward.
+3. A fresh database has no plumbers at all.
+
+**What changed**
+- Verification is now a badge: active + available plumbers are searchable and bookable, verified ones rank first. To require verification again set `REQUIRE_VERIFIED_PLUMBERS=true` on the backend.
+- If nobody is within the radius, search returns the nearest plumbers (`meta.widened`, each flagged `outside_area`). If there are none at all, `meta.platform` says how many plumbers exist, so the app can say "No plumbers have joined yet".
+- Booking: customers can pick a plumber or choose "Any available plumber" (the request goes to the admin queue as `pending`). The mobile wizard has a new "Who should come?" step; both apps and the website always offer "Book without choosing".
+- Optional demo data for an empty database: `npm run seed:demo` in `backend` (6 clearly-labelled demo plumbers around Kathmandu; the password is printed once; `node scripts/seed-demo-plumbers.js --remove` deletes them).

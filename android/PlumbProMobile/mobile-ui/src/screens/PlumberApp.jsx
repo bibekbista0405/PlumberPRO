@@ -81,7 +81,7 @@ export function PlumberHome() {
             <div style={{ flex: 1, minWidth: 0 }}><b style={{ letterSpacing: '-.02em' }}>Get verified faster</b><div className="sub" style={{ fontSize: 13 }}>{pct === 1 ? 'Profile complete. Waiting for platform review.' : `Next: ${(checklist.find((c) => !c[1]) || [''])[0]}`}</div></div>
             <Icon name="right" size={18} style={{ color: 'var(--muted)' }} />
           </button>
-          {!p.verified && <p className="sub" style={{ fontSize: 12.5, margin: '8px 4px 0' }}>Only verified plumbers appear in customer search.</p>}
+          {!p.verified && <p className="sub" style={{ fontSize: 12.5, margin: '8px 4px 0' }}>You’re visible to customers now. Verified plumbers get a badge and rank higher.</p>}
         </motion.div>}
 
         <motion.div variants={rise} style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, padding: '14px 18px 0' }}>

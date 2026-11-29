@@ -8,6 +8,7 @@ import { useGate } from '../ui/guest';
 import { useNav, useBackHandler } from '../state/nav';
 import { useData, bump } from '../state/data';
 import { api } from '../lib/api';
+import { nearbyParams } from './Customer';
 import { prepareImage } from '../lib/img';
 import { haptic, getBestPosition, reverseGeocode } from '../lib/native';
 import { fmtTime, toISODate, fmtDate, timeAgo } from '../lib/format';
@@ -65,11 +66,15 @@ export function PlumberDetail({ id, pop }) {
 
 /* ---------- Booking wizard ---------- */
 const slots = (() => { const out = []; for (let h = 7; h <= 20; h++) { out.push(`${String(h).padStart(2, '0')}:00`); if (h < 20) out.push(`${String(h).padStart(2, '0')}:30`); } return out; })();
-const STEPS = ['What’s the problem?', 'When should we come?', 'Where are you?', 'Final details'];
+const STEPS = ['What’s the problem?', 'When should we come?', 'Where are you?', 'Who should come?', 'Final details'];
+const LAST = STEPS.length - 1;
 
-export function BookingFlow({ serviceId, plumber, asap, pop, replace }) {
+export function BookingFlow({ serviceId, plumber: preset, asap, pop, replace }) {
   const { settings, user } = useAuth(); const nav = useNav(); const toast = useToast(); const { geo } = useGeo();
   const gate = useGate(); const pending = useRef(false);
+  const [plumber, setPlumber] = useState(preset || null);
+  const nearby = useData(`pick:${geo?.lat ?? ''}|${geo?.lng ?? ''}`, () => api.searchPlumbers(nearbyParams(geo, 25)), { enabled: true });
+  const choices = (nearby.data?.plumbers || []).slice(0, 8);
   const services = useData('services', api.services);
   const days = useMemo(() => Array.from({ length: 14 }, (_, i) => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() + i); return d; }), []);
   const initial = useMemo(() => {
@@ -94,8 +99,8 @@ export function BookingFlow({ serviceId, plumber, asap, pop, replace }) {
   const back = () => (step > 0 && !done ? go(step - 1) : pop());
 
   const timePast = (t) => { if (f.date !== toISODate(new Date())) return false; const [h, m] = t.split(':').map(Number); const n = new Date(); return h * 60 + m <= n.getHours() * 60 + n.getMinutes() + 20; };
-  const valid = [() => !!f.service, () => !!f.date && !!f.time && !timePast(f.time), () => f.address.trim().length >= 5, () => true][step]();
-  const hint = [!f.service && 'Choose a service to continue', (!f.date || !f.time) ? 'Pick a day and a time' : timePast(f.time) ? 'That time has passed. Pick a later slot' : '', f.address.trim().length < 5 && 'Enter the full address', ''][step];
+  const valid = [() => !!f.service, () => !!f.date && !!f.time && !timePast(f.time), () => f.address.trim().length >= 5, () => true, () => true][step]();
+  const hint = [!f.service && 'Choose a service to continue', (!f.date || !f.time) ? 'Pick a day and a time' : timePast(f.time) ? 'That time has passed. Pick a later slot' : '', f.address.trim().length < 5 && 'Enter the full address', '', ''][step];
 
   const useMyLocation = async () => {
     setLocBusy(true);
@@ -136,13 +141,12 @@ export function BookingFlow({ serviceId, plumber, asap, pop, replace }) {
       bottom={<div className="bottom-bar" style={{ flexDirection: 'column', gap: 8 }}>
         {!valid && hint && <div className="sub" style={{ textAlign: 'center', fontWeight: 700, color: 'var(--amber)' }}>{hint}</div>}
         {err && <div className="err-msg" style={{ margin: 0 }}><Icon name="alert" size={18} /><span>{err}</span></div>}
-        <Button block disabled={!valid} busy={busy} onClick={() => (step < 3 ? go(step + 1) : submit())}>{step < 3 ? 'Continue' : 'Confirm request'}</Button>
+        <Button block disabled={!valid} busy={busy} onClick={() => (step < LAST ? go(step + 1) : submit())}>{step < LAST ? 'Continue' : 'Confirm request'}</Button>
       </div>}>
       <div style={{ padding: '4px 18px 0' }}>
-        <div className="flow" style={{ height: 6 }}><motion.i animate={{ scaleX: (step + 1) / 4 }} transition={{ type: 'spring', stiffness: 160, damping: 22 }} /></div>
-        <div className="sub" style={{ fontWeight: 800, letterSpacing: '.06em', textTransform: 'uppercase', fontSize: 11.5, margin: '14px 0 4px' }}>Step {step + 1} of 4</div>
+        <div className="flow" style={{ height: 6 }}><motion.i animate={{ scaleX: (step + 1) / STEPS.length }} transition={{ type: 'spring', stiffness: 160, damping: 22 }} /></div>
+        <div className="sub" style={{ fontWeight: 800, letterSpacing: '.06em', textTransform: 'uppercase', fontSize: 11.5, margin: '14px 0 4px' }}>Step {step + 1} of {STEPS.length}</div>
         <AnimatePresence mode="wait" initial={false}><motion.h1 key={step} initial={{ opacity: 0, x: 24 * dir }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -24 * dir }} transition={{ duration: .2 }} style={{ fontSize: 28, fontWeight: 800, letterSpacing: '-.045em', lineHeight: 1.08 }}>{STEPS[step]}</motion.h1></AnimatePresence>
-        {plumber && <div className="card" style={{ marginTop: 14, padding: 10, display: 'flex', gap: 10, alignItems: 'center' }}><Avatar name={plumber.name} src={plumber.photo_url} size={36} /><span style={{ fontWeight: 700 }}>Booking {plumber.name}</span></div>}
       </div>
       <div style={{ padding: '16px 18px', overflow: 'hidden' }}>
         <AnimatePresence mode="wait" initial={false} custom={dir}>
@@ -175,6 +179,21 @@ export function BookingFlow({ serviceId, plumber, asap, pop, replace }) {
               <p className="sub" style={{ marginTop: 10, fontSize: 13 }}>Tip: add a landmark or house number so the plumber can find you fast.</p>
             </>}
             {step === 3 && <>
+              <button className="card press" onClick={() => { haptic.select(); setPlumber(null); }} style={{ width: '100%', textAlign: 'left', padding: 14, display: 'flex', gap: 12, alignItems: 'center', marginBottom: 12, borderColor: !plumber ? 'var(--primary)' : undefined, borderWidth: !plumber ? 2 : undefined }}>
+                <span className="blob" style={{ width: 46, height: 46, flex: 'none' }}><Icon name="clock" size={22} /></span>
+                <span style={{ flex: 1 }}><b style={{ display: 'block' }}>Any available plumber</b><span className="sub" style={{ fontSize: 13 }}>Fastest. We match you with someone suitable and notify you.</span></span>
+                {!plumber && <Icon name="check" size={20} style={{ color: 'var(--primary)' }} />}
+              </button>
+              <div className="sub" style={{ fontWeight: 800, margin: '4px 2px 10px' }}>{geo?.lat != null ? 'Or pick someone near you' : 'Or pick a plumber'}</div>
+              {nearby.loading ? [0, 1].map((i) => <Skeleton key={i} h={84} r={22} style={{ marginBottom: 12 }} />)
+                : (() => { const list = [...choices]; if (plumber && !list.some((c) => c.id === plumber.id)) list.unshift(plumber); return list.length ? list.map((c) => { const on = plumber?.id === c.id; return (
+                  <button key={c.id} className="card press" onClick={() => { haptic.select(); setPlumber({ id: c.id, name: c.name, photo_url: c.photo_url }); }} style={{ width: '100%', textAlign: 'left', padding: 12, display: 'flex', gap: 12, alignItems: 'center', marginBottom: 10, borderColor: on ? 'var(--primary)' : undefined, borderWidth: on ? 2 : undefined }}>
+                    <Avatar name={c.name} src={c.photo_url} size={46} />
+                    <span style={{ flex: 1, minWidth: 0 }}><b style={{ display: 'block', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{c.name}{c.verified ? ' ✓' : ''}</b><span className="sub" style={{ fontSize: 12.5 }}>{c.profession || 'Plumber'}{c.distance_km != null ? ` · ${c.distance_km} km` : ''}{Number(c.rating) ? ` · ★ ${Number(c.rating).toFixed(1)}` : ''}</span></span>
+                    {on && <Icon name="check" size={20} style={{ color: 'var(--primary)' }} />}
+                  </button>); }) : <p className="sub">No plumbers listed in your area yet. Choose “Any available plumber” and we’ll find someone.</p>; })()}
+            </>}
+            {step === 4 && <>
               <Field label="Describe the problem (optional)" multiline value={f.desc} onChange={set('desc')} maxLength={1000} />
               <input ref={fileRef} type="file" accept="image/*" hidden onChange={(e) => { pick(e.target.files?.[0]); e.target.value = ''; }} />
               {preview ? <div style={{ position: 'relative', marginBottom: 14 }}><img src={preview} alt="" style={{ width: '100%', height: 170, objectFit: 'cover', borderRadius: 20 }} /><button onClick={() => setPhoto(null)} className="icon-btn glass" style={{ position: 'absolute', top: 8, right: 8 }} aria-label="Remove photo"><Icon name="close" size={18} /></button></div>
@@ -183,7 +202,7 @@ export function BookingFlow({ serviceId, plumber, asap, pop, replace }) {
                 <div className="kv"><i className="ic"><Icon name="wrench" size={18} /></i><div><b>Service</b><span>{svc ? `${svc.icon || ''} ${svc.name}` : ''}</span></div></div>
                 <div className="kv"><i className="ic"><Icon name="calendar" size={18} /></i><div><b>When</b><span>{fmtDate(f.date)} · {fmtTime(f.time)}</span></div></div>
                 <div className="kv"><i className="ic"><Icon name="pin" size={18} /></i><div><b>Where</b><span>{f.address}</span></div></div>
-                {plumber && <div className="kv"><i className="ic"><Icon name="user" size={18} /></i><div><b>Plumber</b><span>{plumber.name}</span></div></div>}
+                <div className="kv"><i className="ic"><Icon name="user" size={18} /></i><div><b>Plumber</b><span>{plumber ? plumber.name : 'Any available plumber'}</span></div></div>
               </div>
             </>}
           </motion.div>
