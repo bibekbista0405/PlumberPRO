@@ -3,8 +3,9 @@
    - text-roll hover on links, elastic droplet marks the active page
    - reading-progress thread along the bottom edge (--sp set from JS) */
 .navbar{position:sticky;top:0;z-index:1000;padding:10px 18px 0;pointer-events:none;contain:layout style}
-.navbar-container{position:relative;pointer-events:auto;max-width:1200px;margin:0 auto;padding:8px 10px 8px 18px;min-height:62px;display:flex;align-items:center;gap:22px;border-radius:999px;background:color-mix(in srgb,var(--nav) 90%,transparent);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);border:1px solid color-mix(in srgb,var(--border) 70%,transparent);box-shadow:0 8px 26px rgba(8,35,30,.07);transform:translateZ(0)}
-.navbar-scrolled .navbar-container{box-shadow:0 14px 34px rgba(8,35,30,.15)}
+.navbar-container{position:relative;pointer-events:auto;max-width:1200px;margin:0 auto;padding:8px 10px 8px 18px;min-height:62px;display:flex;align-items:center;gap:22px;border-radius:999px;background:color-mix(in srgb,var(--nav) 90%,transparent);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);border:1px solid color-mix(in srgb,var(--border) 70%,transparent);box-shadow:0 8px 26px rgba(8,35,30,.07);transform-origin:50% 0;transform:translate3d(0,calc(var(--c,0) * -3px),0) scale(calc(1 - var(--c,0) * .045),calc(1 - var(--c,0) * .06));will-change:transform;animation:navIn .7s cubic-bezier(.2,.8,.2,1) both}
+@keyframes navIn{from{opacity:0;translate:0 -18px}to{opacity:1;translate:0 0}}
+.nav-glow{position:absolute;inset:0;border-radius:inherit;pointer-events:none;box-shadow:0 16px 38px rgba(8,35,30,.2);opacity:calc(var(--c,0));will-change:opacity}
 .navbar-container::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:radial-gradient(200px circle at var(--mx,50%) var(--my,50%),color-mix(in srgb,var(--primary) 16%,transparent),transparent 70%);opacity:0;transition:opacity .35s ease}
 .navbar-container:hover::before{opacity:1}
 .navbar-container::after{content:"";position:absolute;left:34px;right:34px;bottom:-1px;height:2px;border-radius:2px;background:linear-gradient(90deg,var(--primary),var(--accent));transform:scaleX(var(--sp,0));transform-origin:left;pointer-events:none;opacity:.9;will-change:transform}
@@ -67,4 +68,4 @@
   .nav-mobile-actions .nav-outline{border:1px solid var(--border)}.nav-mobile-actions .nav-outline::after{display:none}
 }
 @keyframes navDrop{from{opacity:0;transform:translateY(-9px) scale(.98);filter:blur(5px)}to{opacity:1;transform:translateY(0) scale(1);filter:blur(0)}}
-@media(prefers-reduced-motion:reduce){.navbar,.navbar-container,.navbar-container::before,.brand-mark,.nl-text>span,.nav-drop,.theme-toggle,.nav-primary,.nav-outline::after{transition:none!important}.brand-drip,.nav-drop i{animation:none}.nav-links.active{animation:none}}
+@media(prefers-reduced-motion:reduce){.navbar-container{animation:none}.navbar,.navbar-container,.navbar-container::before,.brand-mark,.nl-text>span,.nav-drop,.theme-toggle,.nav-primary,.nav-outline::after{transition:none!important}.brand-drip,.nav-drop i{animation:none}.nav-links.active{animation:none}}

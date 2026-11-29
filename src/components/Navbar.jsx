@@ -8,7 +8,6 @@ import Icon from './Icon';
 
 function Navbar() {
   const [menuOpen, setMenuOpen] = useState(false);
-  const [scrolled, setScrolled] = useState(false);
   const navRef = useRef(null);
   const barRef = useRef(null);
   const [glide, setGlide] = useState({ x: 0, ready: false });
@@ -19,30 +18,47 @@ function Navbar() {
   const dashboard = user?.role === 'admin' ? '/admin-dashboard' : user?.role === 'plumber' ? '/plumber-dashboard' : '/customer-dashboard';
   const close = () => setMenuOpen(false);
 
-  // One rAF-throttled scroll handler. Layout is only read when the page size
-  // changes (not on every scroll event), so scrolling never forces a reflow.
+  // Scroll-linked condense. The target (0..1) comes from scrollY; a small
+  // rAF loop eases the displayed value toward it so wheel steps feel fluid.
+  // Everything is written as CSS variables on one element (no React state, no
+  // layout reads per frame) and CSS only uses transform/opacity with them.
   useEffect(() => {
-    let raf = 0;
+    const bar = barRef.current;
+    if (!bar) return undefined;
+    const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const RANGE = 90;
     let max = 0;
+    let target = 0;
+    let shown = -1;
+    let prog = 0;
+    let raf = 0;
     const measureMax = () => { max = Math.max(document.documentElement.scrollHeight - window.innerHeight, 0); };
-    const paint = () => {
-      raf = 0;
+    const read = () => {
       const y = window.scrollY;
-      setScrolled(y > 12);
-      if (barRef.current) barRef.current.style.setProperty('--sp', max > 0 ? Math.min(y / max, 1).toFixed(3) : '0');
+      target = Math.min(Math.max(y / RANGE, 0), 1);
+      prog = max > 0 ? Math.min(y / max, 1) : 0;
     };
-    const onScroll = () => { if (!raf) raf = window.requestAnimationFrame(paint); };
-    const onResize = () => { measureMax(); onScroll(); };
+    const frame = () => {
+      raf = 0;
+      const next = reduce ? target : shown + (target - shown) * 0.2;
+      shown = Math.abs(target - next) < 0.002 ? target : next;
+      bar.style.setProperty('--c', shown.toFixed(3));
+      bar.style.setProperty('--sp', prog.toFixed(3));
+      if (shown !== target) raf = window.requestAnimationFrame(frame);
+    };
+    const kick = () => { read(); if (!raf) raf = window.requestAnimationFrame(frame); };
+    const onResize = () => { measureMax(); kick(); };
     measureMax();
-    paint();
+    shown = 0;
+    kick();
     const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(onResize) : null;
     if (ro) ro.observe(document.body);
-    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('scroll', kick, { passive: true });
     window.addEventListener('resize', onResize);
     return () => {
       if (raf) window.cancelAnimationFrame(raf);
       if (ro) ro.disconnect();
-      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('scroll', kick);
       window.removeEventListener('resize', onResize);
     };
   }, []);
@@ -75,8 +91,9 @@ function Navbar() {
   const handleLogout = () => { logout(); close(); navigate('/'); };
   const active = path => (path === '/blog' ? location.pathname.startsWith('/blog') : location.pathname === path) ? 'active' : '';
 
-  return <header className={`navbar ${scrolled ? 'navbar-scrolled' : ''} ${menuOpen ? 'navbar-menu-open' : ''}`}>
+  return <header className={`navbar ${menuOpen ? 'navbar-menu-open' : ''}`}>
     <div className="navbar-container" ref={barRef} onMouseMove={onMove}>
+      <i className="nav-glow" aria-hidden="true" />
       <Link to="/" className="brand" onClick={close} aria-label="PlumbPro home">
         <span className="brand-mark-wrap"><img src="/plumbpro-mark.svg" alt="" className="brand-mark" /><i className="brand-drip" /></span>
         <span className="brand-word">Plumb<b>Pro</b><small>Service, made simpler.</small></span>

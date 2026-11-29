@@ -1,8 +1,10 @@
 const { pool } = require('../config/db');
 const { isPushEnabled } = require('../utils/push');
+const { isFcmEnabled } = require('../utils/fcm');
+const { saveToken, deleteToken } = require('../utils/deviceTokens');
 
 async function status(req, res) {
-  res.json({ enabled: isPushEnabled() });
+  res.json({ enabled: isPushEnabled(), mobile: isFcmEnabled() });
 }
 
 async function subscribe(req, res, next) {
@@ -26,4 +28,22 @@ async function unsubscribe(req, res, next) {
   } catch (err) { next(err); }
 }
 
-module.exports = { status, subscribe, unsubscribe };
+async function registerDevice(req, res, next) {
+  try {
+    const token = String(req.body?.token || '').trim();
+    const platform = ['android', 'ios'].includes(req.body?.platform) ? req.body.platform : 'android';
+    if (token.length < 20 || token.length > 512) return res.status(400).json({ message: 'Invalid device token.' });
+    await saveToken(req.user.id, token, platform);
+    res.status(201).json({ message: 'Device registered for push notifications.' });
+  } catch (err) { next(err); }
+}
+
+async function unregisterDevice(req, res, next) {
+  try {
+    const token = String(req.body?.token || '').trim();
+    if (token) await deleteToken(req.user.id, token);
+    res.json({ message: 'Device unregistered.' });
+  } catch (err) { next(err); }
+}
+
+module.exports = { status, subscribe, unsubscribe, registerDevice, unregisterDevice };

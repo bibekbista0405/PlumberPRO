@@ -66,3 +66,13 @@
 @media(max-width:900px){.discovery-results{grid-template-columns:1fr 1fr}}
 @media(max-width:720px){.discovery-search-row{grid-template-columns:1fr}.discovery-panel{padding:20px}}
 @media(max-width:560px){.discovery-section{padding:20px 14px 60px}.discovery-results{grid-template-columns:1fr}.discovery-tabs{flex-direction:column}.discovery-tabs button{width:100%;justify-content:center}}
+
+/* Location mode details */
+.location-status{flex-direction:column;align-items:flex-start}
+.location-status strong{color:var(--text)}
+.loc-accuracy{font-family:var(--font-mono);font-size:.74rem;padding:2px 8px;border-radius:999px;background:color-mix(in srgb,var(--primary) 12%,var(--surface));color:var(--primary)}
+.location-status .loc-warn{color:#9a5b00;background:#fff4dd;padding:8px 12px;border-radius:10px}
+:root[data-theme="dark"] .location-status .loc-warn{color:#f3c97a;background:#2b2210}
+.location-status .loc-note{font-size:.76rem;color:var(--muted)}
+.loc-actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.loc-actions select{padding:9px 12px;border-radius:12px;border:1px solid var(--border);background:var(--surface);color:var(--text);font-weight:700}

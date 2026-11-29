@@ -22,6 +22,7 @@ const feedbackRoutes = require('./routes/feedback');
 const settingsRoutes = require('./routes/settings');
 const { notFound, errorHandler } = require('./middleware/error');
 const { uploadRoot } = require('./middleware/upload');
+const imageRoutes = require('./routes/images');
 
 const app = express();
 
@@ -66,8 +67,13 @@ const frontendOrigins = (process.env.FRONTEND_URL || '')
     catch { return value.replace(/\/+$/, ''); }
   });
 
+// The Android app (android/PlumbProMobile) loads the UI from the WebView
+// origin https://localhost (Capacitor androidScheme "https"). Requests there are
+// authenticated with a bearer token, not cookies, so allowing that origin
+// alongside the configured web origins does not widen cookie/CSRF exposure.
+const MOBILE_APP_ORIGINS = ['https://localhost', 'http://localhost', 'capacitor://localhost'];
 const corsOptions = {
-  origin: frontendOrigins.length ? frontendOrigins : true,
+  origin: frontendOrigins.length ? [...frontendOrigins, ...MOBILE_APP_ORIGINS] : true,
   methods: ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
   optionsSuccessStatus: 204,
 };
@@ -111,7 +117,10 @@ app.use(rateLimit({
   keyGenerator: rateLimitKey,
   message: { message: 'Too many requests. Please wait a minute and try again.' },
 }));
-app.use('/uploads', express.static(uploadRoot, { maxAge: '7d' }));
+// Legacy files from before images moved into the database. helmet's default
+// same-site policy would block the separately hosted frontend from showing them.
+app.use('/uploads', (req, res, next) => { res.set('Cross-Origin-Resource-Policy', 'cross-origin'); next(); }, express.static(uploadRoot, { maxAge: '7d' }));
+app.use('/api/images', imageRoutes);
 
 // A lightweight root response makes the backend URL useful to verify in a browser.
 // Vercel deploys this as an API service; the React frontend is deployed separately.

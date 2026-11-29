@@ -1,0 +1,186 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
+import Icon from '../ui/Icon';
+import { Screen, Avatar, Button, Stars, Counter, Field, Skeleton, Empty, stagger, rise, softSpring } from '../ui/kit';
+import { Bubbles, EmptyArt, SuccessBurst } from '../ui/art';
+import { useAuth, useGeo, useToast } from '../state/app';
+import { useNav, useBackHandler } from '../state/nav';
+import { useData, bump } from '../state/data';
+import { api } from '../lib/api';
+import { prepareImage } from '../lib/img';
+import { haptic, getBestPosition, reverseGeocode } from '../lib/native';
+import { fmtTime, toISODate, fmtDate, timeAgo } from '../lib/format';
+
+export function PlumberDetail({ id, pop }) {
+  const { user } = useAuth(); const nav = useNav();
+  const { data, loading, error } = useData(`plumber:${id}`, () => api.plumber(id));
+  const p = data?.profile; const reviews = data?.reviews || [];
+  const canBook = user?.role === 'customer';
+  if (loading && !p) return <Screen onBack={pop} over><div style={{ height: 300, background: 'linear-gradient(165deg,#0a3f37,#13897a)' }} /><div style={{ padding: 18 }}><Skeleton h={80} r={22} /></div></Screen>;
+  if (!p) return <Screen onBack={pop} large="Plumber"><Empty art={<EmptyArt icon="alert" />} title="Profile unavailable" text={error?.message || 'This plumber is not available right now.'} /></Screen>;
+  return (
+    <Screen onBack={pop} over bottom={canBook ? (
+      <div className="bottom-bar">
+        <Button block icon="calendar" disabled={!p.available} onClick={() => nav.push('BookingFlow', { plumber: { id: p.id, name: p.name, photo_url: p.photo_url } })}>{p.available ? `Book ${p.name.split(' ')[0]}` : 'Currently unavailable'}</Button>
+      </div>) : undefined}>
+      <div style={{ position: 'relative', height: 'calc(var(--sat) + 270px)', background: 'linear-gradient(165deg,#0a3f37 0%,#0f6659 60%,#13897a 100%)', color: '#fff', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'flex-end', paddingBottom: 46, overflow: 'hidden' }}>
+        <Bubbles count={7} />
+        <motion.div initial={{ scale: .6, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ type: 'spring', stiffness: 220, damping: 16 }} style={{ position: 'relative', padding: 4, borderRadius: '50%', background: 'rgba(255,255,255,.25)' }}><Avatar name={p.name} src={p.photo_url} size={104} online={!!p.available} /></motion.div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 12 }}><h1 style={{ fontSize: 26, fontWeight: 800, letterSpacing: '-.04em' }}>{p.name}</h1>{!!p.verified && <Icon name="shield" size={22} style={{ color: '#f2b07c' }} />}</div>
+        <div style={{ opacity: .85, fontWeight: 600 }}>{p.profession}</div>
+      </div>
+      <div style={{ padding: '0 18px', marginTop: -30, position: 'relative' }}>
+        <motion.div variants={stagger} initial="hidden" animate="show">
+          <motion.div variants={rise} className="card" style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', padding: '16px 4px', textAlign: 'center', marginBottom: 14 }}>
+            {[[Number(p.rating) ? Number(p.rating) : 0, 1, 'Rating', true], [p.completed_jobs || 0, 0, 'Jobs done'], [p.experience_years || 0, 0, 'Years exp.']].map(([v, d, l, star], i) => (
+              <div key={l} style={{ borderLeft: i ? '1px solid var(--line)' : 0 }}>
+                <div style={{ fontSize: 24, fontWeight: 800, letterSpacing: '-.04em', color: 'var(--pt)', display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 4 }}>{star && <Icon name="star" size={18} style={{ color: 'var(--accent)' }} />}{star && !v ? 'New' : <Counter value={v} decimals={d} />}</div>
+                <div className="sub" style={{ fontSize: 12, fontWeight: 700 }}>{l}{star && p.review_count ? ` (${p.review_count})` : ''}</div>
+              </div>))}
+          </motion.div>
+          <motion.div variants={rise} style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 14 }}>
+            <span className={`pill ${p.available ? 'green' : 'gray'}`}>{p.available ? 'Available now' : 'Unavailable'}</span>
+            {p.location_name && <span className="pill teal"><Icon name="pin" size={12} />{p.location_name}</span>}
+            <span className="pill blue">{p.work_mode === 'team' ? 'Team' : 'Solo'}</span>
+            {p.service_radius_km && <span className="pill gray">{p.service_radius_km} km radius{p.can_travel ? ' + travels' : ''}</span>}
+          </motion.div>
+          {p.bio && <motion.div variants={rise} className="card" style={{ padding: 16, marginBottom: 14 }}><b style={{ letterSpacing: '-.02em' }}>About</b><p style={{ marginTop: 6, lineHeight: 1.55, color: 'var(--muted)', userSelect: 'text' }}>{p.bio}</p></motion.div>}
+          {(p.education || p.certifications) && <motion.div variants={rise} className="card" style={{ marginBottom: 14 }}>
+            {p.education && <div className="kv"><i className="ic"><Icon name="briefcase" size={18} /></i><div><b>Education</b><span>{p.education}</span></div></div>}
+            {p.certifications && <div className="kv"><i className="ic"><Icon name="award" size={18} /></i><div><b>Certifications</b><span>{p.certifications}</span></div></div>}
+          </motion.div>}
+          <motion.div variants={rise} className="section" style={{ padding: '8px 2px 10px' }}><h2>Reviews</h2><span className="sub">{reviews.length}</span></motion.div>
+          {reviews.length ? reviews.map((r, i) => (
+            <motion.div variants={rise} key={i} className="card" style={{ padding: 14, marginBottom: 10 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}><b>{r.customer_name}</b><Stars value={r.rating} /></div>
+              {r.comment && <p style={{ marginTop: 6, color: 'var(--muted)', lineHeight: 1.45, userSelect: 'text' }}>{r.comment}</p>}
+              <div className="sub" style={{ fontSize: 11.5, marginTop: 6 }}>{timeAgo(r.created_at)} ago</div>
+            </motion.div>)) : <div className="card sub" style={{ padding: 16 }}>No reviews yet. Be the first after your job is done.</div>}
+        </motion.div>
+      </div>
+    </Screen>
+  );
+}
+
+/* ---------- Booking wizard ---------- */
+const slots = (() => { const out = []; for (let h = 7; h <= 20; h++) { out.push(`${String(h).padStart(2, '0')}:00`); if (h < 20) out.push(`${String(h).padStart(2, '0')}:30`); } return out; })();
+const STEPS = ['What’s the problem?', 'When should we come?', 'Where are you?', 'Final details'];
+
+export function BookingFlow({ serviceId, plumber, asap, pop, replace }) {
+  const { settings } = useAuth(); const nav = useNav(); const toast = useToast(); const { geo } = useGeo();
+  const services = useData('services', api.services);
+  const days = useMemo(() => Array.from({ length: 14 }, (_, i) => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() + i); return d; }), []);
+  const initial = useMemo(() => {
+    const now = new Date(); const soon = new Date(now.getTime() + 45 * 60000);
+    const hhmm = `${String(soon.getHours()).padStart(2, '0')}:${soon.getMinutes() < 30 ? '30' : '00'}`;
+    const t = soon.getMinutes() >= 30 ? `${String((soon.getHours() + 1) % 24).padStart(2, '0')}:00` : hhmm;
+    const ok = slots.includes(t) && soon.toDateString() === now.toDateString();
+    return asap ? (ok ? { date: toISODate(now), time: t } : { date: toISODate(days[1]), time: '08:00' }) : { date: '', time: '' };
+  }, [asap, days]);
+  const [step, setStep] = useState(0); const [dir, setDir] = useState(1);
+  const [f, setF] = useState({ service: serviceId || null, date: initial.date, time: initial.time, address: geo?.label && !geo.manual ? '' : (geo?.label || ''), desc: '' });
+  const [photo, setPhoto] = useState(null); const preview = useMemo(() => (photo ? URL.createObjectURL(photo) : null), [photo]);
+  const [busy, setBusy] = useState(false); const [locBusy, setLocBusy] = useState(false);
+  const [done, setDone] = useState(null); const [err, setErr] = useState('');
+  const fileRef = useRef(null);
+  const set = (k) => (v) => setF((x) => ({ ...x, [k]: v }));
+  const svc = (services.data?.services || []).find((s) => s.id === f.service);
+
+  const go = (n) => { setDir(n > step ? 1 : -1); setStep(n); setErr(''); };
+  useBackHandler(!done && step > 0 ? () => { go(step - 1); return true; } : null);
+  const back = () => (step > 0 && !done ? go(step - 1) : pop());
+
+  const timePast = (t) => { if (f.date !== toISODate(new Date())) return false; const [h, m] = t.split(':').map(Number); const n = new Date(); return h * 60 + m <= n.getHours() * 60 + n.getMinutes() + 20; };
+  const valid = [() => !!f.service, () => !!f.date && !!f.time && !timePast(f.time), () => f.address.trim().length >= 5, () => true][step]();
+  const hint = [!f.service && 'Choose a service to continue', (!f.date || !f.time) ? 'Pick a day and a time' : timePast(f.time) ? 'That time has passed. Pick a later slot' : '', f.address.trim().length < 5 && 'Enter the full address', ''][step];
+
+  const useMyLocation = async () => {
+    setLocBusy(true);
+    try { const fix = await getBestPosition({ goodAccuracy: 60 }); const place = await reverseGeocode(fix.lat, fix.lng); set('address')(place?.label || `${fix.lat.toFixed(5)}, ${fix.lng.toFixed(5)}`); haptic.success(); toast(`Location found (±${fix.accuracy} m). Add your house or landmark.`, 'success'); }
+    catch (e) { toast(e.message, 'error'); } finally { setLocBusy(false); }
+  };
+  const pick = async (file) => { if (!file) return; try { setPhoto(await prepareImage(file)); } catch (e) { toast(e.message, 'error'); } };
+  const submit = async () => {
+    setBusy(true); setErr('');
+    try {
+      const { booking } = await api.createBooking({ service_id: f.service, plumber_id: plumber?.id ?? null, address: f.address.trim(), booking_date: f.date, booking_time: f.time, description: f.desc.trim() });
+      let photoFailed = false;
+      if (photo) { try { await api.uploadBookingPhoto(booking.id, photo); } catch { photoFailed = true; } }
+      bump('bookings'); bump('convos'); haptic.success(); setDone({ id: booking.id, photoFailed });
+    } catch (e) { haptic.error(); setErr(e.message); } finally { setBusy(false); }
+  };
+
+  if (done) return (
+    <Screen onBack={null} large={null}>
+      <div style={{ minHeight: '70vh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', textAlign: 'center', padding: '0 28px' }}>
+        <SuccessBurst />
+        <motion.h1 initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: .7 }} style={{ fontSize: 28, fontWeight: 800, letterSpacing: '-.04em', marginTop: 34 }}>Request sent!</motion.h1>
+        <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: .9 }} className="sub" style={{ marginTop: 8, maxWidth: 300, fontSize: 15 }}>{plumber ? `${plumber.name} has been notified and will confirm shortly.` : 'We’re finding the best available plumber for you. You’ll be notified when someone accepts.'}{done.photoFailed ? ' (Your photo couldn’t upload — add it from the booking page.)' : ''}</motion.p>
+        <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 1.1 }} style={{ display: 'grid', gap: 10, width: '100%', marginTop: 30 }}>
+          <Button onClick={() => { nav.setTab('bookings'); nav.push('BookingDetail', { id: done.id }); }}>Track this booking</Button>
+          <Button variant="ghost" onClick={() => nav.setTab('bookings')}>Done</Button>
+        </motion.div>
+      </div>
+    </Screen>);
+
+  return (
+    <Screen onBack={back} title="New booking" headerLeft={null}
+      bottom={<div className="bottom-bar" style={{ flexDirection: 'column', gap: 8 }}>
+        {!valid && hint && <div className="sub" style={{ textAlign: 'center', fontWeight: 700, color: 'var(--amber)' }}>{hint}</div>}
+        {err && <div className="err-msg" style={{ margin: 0 }}><Icon name="alert" size={18} /><span>{err}</span></div>}
+        <Button block disabled={!valid} busy={busy} onClick={() => (step < 3 ? go(step + 1) : submit())}>{step < 3 ? 'Continue' : 'Confirm request'}</Button>
+      </div>}>
+      <div style={{ padding: '4px 18px 0' }}>
+        <div className="flow" style={{ height: 6 }}><motion.i animate={{ scaleX: (step + 1) / 4 }} transition={{ type: 'spring', stiffness: 160, damping: 22 }} /></div>
+        <div className="sub" style={{ fontWeight: 800, letterSpacing: '.06em', textTransform: 'uppercase', fontSize: 11.5, margin: '14px 0 4px' }}>Step {step + 1} of 4</div>
+        <AnimatePresence mode="wait" initial={false}><motion.h1 key={step} initial={{ opacity: 0, x: 24 * dir }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -24 * dir }} transition={{ duration: .2 }} style={{ fontSize: 28, fontWeight: 800, letterSpacing: '-.045em', lineHeight: 1.08 }}>{STEPS[step]}</motion.h1></AnimatePresence>
+        {plumber && <div className="card" style={{ marginTop: 14, padding: 10, display: 'flex', gap: 10, alignItems: 'center' }}><Avatar name={plumber.name} src={plumber.photo_url} size={36} /><span style={{ fontWeight: 700 }}>Booking {plumber.name}</span></div>}
+      </div>
+      <div style={{ padding: '16px 18px', overflow: 'hidden' }}>
+        <AnimatePresence mode="wait" initial={false} custom={dir}>
+          <motion.div key={step} custom={dir} initial={{ opacity: 0, x: 60 * dir }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -60 * dir }} transition={{ duration: .24, ease: [.22, 1, .36, 1] }}>
+            {step === 0 && (services.loading ? <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>{[0, 1, 2, 3].map((i) => <Skeleton key={i} h={110} r={22} />)}</div> :
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                {(services.data?.services || []).map((s) => { const on = f.service === s.id; return (
+                  <motion.button whileTap={{ scale: .96 }} key={s.id} onClick={() => { haptic.select(); set('service')(s.id); }} className="card" style={{ padding: 14, textAlign: 'left', borderColor: on ? 'var(--primary)' : undefined, boxShadow: on ? '0 0 0 3px color-mix(in srgb,var(--primary) 20%,transparent)' : undefined, position: 'relative', minHeight: 112 }}>
+                    <span style={{ fontSize: 30 }}>{s.icon || '🔧'}</span>
+                    <b style={{ display: 'block', marginTop: 6, fontSize: 14, lineHeight: 1.2 }}>{s.name}</b>
+                    {settings.show_service_prices && !s.is_negotiable && Number(s.price) > 0 && <span className="sub" style={{ fontSize: 12 }}>from {Number(s.price).toLocaleString()}</span>}
+                    {on && <motion.span initial={{ scale: 0 }} animate={{ scale: 1 }} style={{ position: 'absolute', top: 10, right: 10, width: 24, height: 24, borderRadius: 12, background: 'var(--primary)', color: '#fff', display: 'grid', placeItems: 'center' }}><Icon name="check" size={14} stroke={3} /></motion.span>}
+                  </motion.button>); })}
+              </div>)}
+            {step === 1 && <>
+              <div className="hscroll" style={{ margin: '0 -18px', paddingBottom: 10 }}>
+                {days.map((d) => { const iso = toISODate(d); const on = f.date === iso; return (
+                  <button key={iso} onClick={() => { haptic.select(); set('date')(iso); }} style={{ width: 62, padding: '12px 0', borderRadius: 20, textAlign: 'center', background: on ? 'var(--primary)' : 'var(--surface)', color: on ? '#fff' : 'var(--text)', border: `1.5px solid ${on ? 'var(--primary)' : 'var(--line)'}`, transition: 'all .2s' }}>
+                    <div style={{ fontSize: 11.5, fontWeight: 800, opacity: .8 }}>{d.toLocaleDateString(undefined, { weekday: 'short' })}</div><div style={{ fontSize: 22, fontWeight: 800, letterSpacing: '-.03em' }}>{d.getDate()}</div><div style={{ fontSize: 11, fontWeight: 700, opacity: .75 }}>{d.toLocaleDateString(undefined, { month: 'short' })}</div>
+                  </button>); })}
+              </div>
+              <div className="sub" style={{ fontWeight: 800, margin: '12px 2px 8px' }}>Time</div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 8 }}>
+                {slots.map((t) => { const off = timePast(t); const on = f.time === t; return <button key={t} disabled={off} onClick={() => { haptic.select(); set('time')(t); }} className={`chip ${on ? 'on' : ''}`} style={{ justifyContent: 'center', opacity: off ? .35 : 1 }}>{fmtTime(t)}</button>; })}
+              </div>
+            </>}
+            {step === 2 && <>
+              <Field label="Full address" multiline value={f.address} onChange={set('address')} maxLength={500} />
+              <Button variant="soft" block icon="locate" busy={locBusy} onClick={useMyLocation}>Use my current location</Button>
+              <p className="sub" style={{ marginTop: 10, fontSize: 13 }}>Tip: add a landmark or house number so the plumber can find you fast.</p>
+            </>}
+            {step === 3 && <>
+              <Field label="Describe the problem (optional)" multiline value={f.desc} onChange={set('desc')} maxLength={1000} />
+              <input ref={fileRef} type="file" accept="image/*" hidden onChange={(e) => { pick(e.target.files?.[0]); e.target.value = ''; }} />
+              {preview ? <div style={{ position: 'relative', marginBottom: 14 }}><img src={preview} alt="" style={{ width: '100%', height: 170, objectFit: 'cover', borderRadius: 20 }} /><button onClick={() => setPhoto(null)} className="icon-btn glass" style={{ position: 'absolute', top: 8, right: 8 }} aria-label="Remove photo"><Icon name="close" size={18} /></button></div>
+                : <Button variant="soft" block icon="camera" onClick={() => fileRef.current.click()}>Add a photo of the problem</Button>}
+              <div className="card" style={{ marginTop: 16 }}>
+                <div className="kv"><i className="ic"><Icon name="wrench" size={18} /></i><div><b>Service</b><span>{svc ? `${svc.icon || ''} ${svc.name}` : ''}</span></div></div>
+                <div className="kv"><i className="ic"><Icon name="calendar" size={18} /></i><div><b>When</b><span>{fmtDate(f.date)} · {fmtTime(f.time)}</span></div></div>
+                <div className="kv"><i className="ic"><Icon name="pin" size={18} /></i><div><b>Where</b><span>{f.address}</span></div></div>
+                {plumber && <div className="kv"><i className="ic"><Icon name="user" size={18} /></i><div><b>Plumber</b><span>{plumber.name}</span></div></div>}
+              </div>
+            </>}
+          </motion.div>
+        </AnimatePresence>
+      </div>
+    </Screen>
+  );
+}

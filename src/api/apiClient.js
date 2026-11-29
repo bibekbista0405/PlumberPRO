@@ -20,6 +20,19 @@ function normalizeApiBase(value) {
 
 const API_URL = normalizeApiBase(process.env.REACT_APP_API_URL);
 
+// Server-relative asset paths (e.g. /api/images/<token>, legacy /uploads/...) must be
+// loaded from the backend host. A bare relative path would resolve against the
+// frontend origin, which is a different site when the two are deployed separately.
+export function assetUrl(url) {
+  if (!url) return url;
+  const value = String(url);
+  if (/^(https?:|data:|blob:)/i.test(value)) return value;
+  if (!value.startsWith('/')) return value;
+  try {
+    return new URL(value, new URL(API_URL, window.location.origin).origin).toString();
+  } catch { return value; }
+}
+
 export async function apiRequest(path, options = {}) {
   const token = localStorage.getItem('plumbpro_token');
   const headers = {

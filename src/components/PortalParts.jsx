@@ -28,7 +28,7 @@ export function StatusTracker({ status, compact }) {
   if (TERMINAL.includes(status)) {
     return null;
   }
-  const at = FLOW_INDEX[status] ?? 0;
+  const at = ['completed', 'reviewed'].includes(status) ? FLOW.length : (FLOW_INDEX[status] ?? 0);
   return (
     <ol className={`pt-track ${compact ? 'compact' : ''}`} aria-label={`Progress: ${prettyStatus(status)}`}>
       {FLOW.map(([key, label], i) => (

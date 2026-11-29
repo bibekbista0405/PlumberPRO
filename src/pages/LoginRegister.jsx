@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import '../styles/LoginRegister.css';
 import { useAuth } from '../context/AuthContext';
+import { getBestPosition, reverseGeocode, describeAccuracy } from '../utils/location';
 import Icon from '../components/Icon';
 
 const PROFESSIONS = [
@@ -70,27 +71,24 @@ function LoginRegister() {
   const change = e => setForm(v => ({ ...v, [e.target.name]: e.target.type === 'checkbox' ? e.target.checked : e.target.value }));
   const switchMode = mode => { setIsLogin(mode === 'login'); setError(''); setLocationNotice(''); setForm(initial); };
 
-  const detectLocation = () => {
+  const detectLocation = async () => {
     setError(''); setLocationNotice('');
-    if (!navigator.geolocation) return fail('Your browser does not support location access.');
     setLocationBusy(true);
-    navigator.geolocation.getCurrentPosition(async ({ coords }) => {
-      let locationName = 'Current location';
-      try {
-        const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${coords.latitude}&lon=${coords.longitude}`);
-        if (r.ok) {
-          const d = await r.json();
-          const a = d.address || {};
-          locationName = [a.suburb || a.neighbourhood || a.village, a.city || a.town || a.municipality, a.state].filter(Boolean).join(', ') || locationName;
-        }
-      } catch { /* fall back to the placeholder name */ }
-      setForm(v => ({ ...v, latitude: coords.latitude.toFixed(7), longitude: coords.longitude.toFixed(7), location_name: locationName }));
-      setLocationNotice('Location detected. You can edit the area name before submitting.');
+    try {
+      const fix = await getBestPosition({ goodAccuracy: 60, timeoutMs: 12000 });
+      const place = await reverseGeocode(fix.lat, fix.lng);
+      setForm(v => ({
+        ...v,
+        latitude: fix.lat.toFixed(7),
+        longitude: fix.lng.toFixed(7),
+        location_name: place?.label || v.location_name || 'Current location',
+      }));
+      setLocationNotice(`Location saved (${describeAccuracy(fix.accuracy)}). You can edit the area name before submitting.`);
+    } catch (e) {
+      fail(e.message || 'Could not detect your location. Enter your service area manually instead.');
+    } finally {
       setLocationBusy(false);
-    }, () => {
-      setLocationBusy(false);
-      fail('Location permission was not granted. Enter your service area manually instead.');
-    }, { enableHighAccuracy: true, timeout: 10000, maximumAge: 300000 });
+    }
   };
 
   const submit = async e => {

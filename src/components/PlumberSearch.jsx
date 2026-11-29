@@ -1,10 +1,12 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { assetUrl } from '../api/apiClient';
 import { Link } from 'react-router-dom';
 import { searchPlumbers } from '../api/plumberApi';
 import { getServices } from '../api/serviceApi';
 import Icon from './Icon';
 import Stars from './Stars';
 import ServiceIcon from './ServiceIcon';
+import { getBestPosition, reverseGeocode, describeAccuracy, isRoughFix, formatDistance } from '../utils/location';
 import '../styles/PlumberSearch.css';
 
 // Real example areas from the PRD's primary market (Banke / Sudurpashchim region).
@@ -24,15 +26,18 @@ function PlumberSearch() {
   const [error, setError] = useState('');
   const [searched, setSearched] = useState(false);
   const [locationState, setLocationState] = useState('idle');
+  const [fix, setFix] = useState(null);       // { lat, lng, accuracy }
+  const [place, setPlace] = useState(null);   // { label, areas }
+  const [liveAccuracy, setLiveAccuracy] = useState(null);
 
   useEffect(() => { getServices().then(d => setServices(d.services || [])).catch(() => {}); }, []);
 
-  const performSearch = useCallback(async (nextCoords) => {
-    setLoading(true);
+  const performSearch = useCallback(async (nextCoords, areas = [], silent = false) => {
+    if (!silent) setLoading(true);
     setError('');
     setSearched(true);
     try {
-      const data = await searchPlumbers({ q: query.trim(), service, lat: nextCoords?.lat, lng: nextCoords?.lng, radius });
+      const data = await searchPlumbers({ q: query.trim(), service, lat: nextCoords?.lat, lng: nextCoords?.lng, radius, area: areas });
       const results = data.plumbers || [];
       setPlumbers(results);
       if (!results.length) {
@@ -48,37 +53,40 @@ function PlumberSearch() {
     }
   }, [query, service, radius]);
 
-  const requestLocation = useCallback(() => {
+  // Re-run the search when the radius changes in location mode.
+  const radiusRef = React.useRef(radius);
+  useEffect(() => {
+    if (radiusRef.current === radius) return;
+    radiusRef.current = radius;
+    if (mode === 'location' && fix) performSearch({ lat: fix.lat, lng: fix.lng }, place?.areas || []);
+  }, [radius, mode, fix, place, performSearch]);
+
+  const requestLocation = useCallback(async () => {
     setError('');
-    if (!navigator.geolocation) {
-      setLocationState('unsupported');
-      setError('Location is not supported by this browser. Search by area instead.');
-      return;
-    }
-    if (!window.isSecureContext) {
-      setLocationState('insecure');
-      setError('Your browser only allows location access on a secure (https://) connection. Search by area instead, or open this site over https.');
-      return;
-    }
     setLocating(true);
     setLocationState('requesting');
-    navigator.geolocation.getCurrentPosition(
-      ({ coords: current }) => {
-        const nextCoords = { lat: current.latitude, lng: current.longitude };
-        setCoords(nextCoords);
-        setLocationState('ready');
-        setLocating(false);
-        performSearch(nextCoords);
-      },
-      (positionError) => {
-        setLocating(false);
-        setLocationState(positionError.code === 1 ? 'denied' : 'error');
-        setError(positionError.code === 1
-          ? 'Location access was denied. Allow it in your browser settings, or search by area instead.'
-          : 'We could not determine your location. Search by area instead.');
-      },
-      { enableHighAccuracy: true, timeout: 12000, maximumAge: 300000 }
-    );
+    setLiveAccuracy(null);
+    setPlace(null);
+    try {
+      const pos = await getBestPosition({ onProgress: (p) => setLiveAccuracy(p.accuracy) });
+      const nextCoords = { lat: pos.lat, lng: pos.lng };
+      setCoords(nextCoords);
+      setFix({ ...nextCoords, accuracy: pos.accuracy });
+      setLocationState('ready');
+      setLocating(false);
+      performSearch(nextCoords, []);
+      // Name the place and re-run once so plumbers who only listed an area name
+      // (no coordinates) can match too. Failure here never blocks the search.
+      reverseGeocode(pos.lat, pos.lng).then((info) => {
+        if (!info) return;
+        setPlace(info);
+        performSearch(nextCoords, info.areas, true);
+      });
+    } catch (err) {
+      setLocating(false);
+      setLocationState(err.code === 1 ? 'denied' : err.code === 'insecure' ? 'insecure' : err.code === 'unsupported' ? 'unsupported' : 'error');
+      setError(err.message || 'We could not determine your location. Search by area instead.');
+    }
   }, [performSearch]);
 
   const chooseMode = (next) => {
@@ -112,7 +120,7 @@ function PlumberSearch() {
     setService(next);
     if (searched) {
       setLoading(true);
-      searchPlumbers({ q: query.trim(), service: next, lat: mode === 'location' ? coords?.lat : undefined, lng: mode === 'location' ? coords?.lng : undefined, radius })
+      searchPlumbers({ q: query.trim(), service: next, lat: mode === 'location' ? coords?.lat : undefined, lng: mode === 'location' ? coords?.lng : undefined, radius, area: mode === 'location' ? place?.areas : [] })
         .then(d => { const results = d.plumbers || []; setPlumbers(results); setError(results.length ? '' : 'No available plumber matched those filters.'); })
         .catch(err => setError(err.message))
         .finally(() => setLoading(false));
@@ -161,14 +169,28 @@ function PlumberSearch() {
             </>
           ) : (
             <div className={`location-status location-status-${locationState}`}>
-              {locationState === 'ready' && <p><Icon name="check" size={15} /> Location access is enabled. We use the coordinates only to match nearby service coverage — nothing else.</p>}
-              {locationState === 'denied' && <p><Icon name="close" size={15} /> Location access was denied. Allow it from your browser's address-bar permissions, or switch to "Search by area".</p>}
-              {locationState === 'requesting' && <p>Waiting for your browser's location permission…</p>}
+              {locationState === 'requesting' && <p>Finding your location{liveAccuracy ? ` (accuracy ${describeAccuracy(liveAccuracy)}, still improving…)` : '… allow location access if your browser asks.'}</p>}
+              {locationState === 'ready' && fix && (
+                <>
+                  <p><Icon name="check" size={15} /> <strong>{place?.label || 'Location found'}</strong> <span className="loc-accuracy">{describeAccuracy(fix.accuracy)}</span></p>
+                  {isRoughFix(fix.accuracy) && <p className="loc-warn">Your device gave a rough position, so nearby results may be off. Turn on GPS or Wi-Fi and refresh, or search by area.</p>}
+                  <p className="loc-note">Used only to find plumbers who can reach you. It is not stored.</p>
+                  <div className="loc-actions">
+                    <select value={radius} onChange={(e) => setRadius(Number(e.target.value))} aria-label="Search radius">
+                      <option value="5">Within 5 km</option>
+                      <option value="10">Within 10 km</option>
+                      <option value="25">Within 25 km</option>
+                      <option value="50">Within 50 km</option>
+                      <option value="100">Within 100 km</option>
+                    </select>
+                    <button type="button" className="chip" onClick={requestLocation} disabled={locating}>Refresh location</button>
+                  </div>
+                </>
+              )}
+              {locationState === 'denied' && <><p><Icon name="close" size={15} /> Location permission was denied. Allow it in your browser or app settings, then try again, or switch to "Search by area".</p><button type="button" className="chip" onClick={requestLocation}>Try again</button></>}
+              {locationState === 'error' && <><p><Icon name="close" size={15} /> {error || 'We could not determine your location.'}</p><button type="button" className="chip" onClick={requestLocation}>Try again</button></>}
               {locationState === 'insecure' && <p><Icon name="close" size={15} /> This page isn't loaded over a secure (https://) connection, so browsers block location access. Switch to "Search by area" instead.</p>}
               {locationState === 'unsupported' && <p><Icon name="close" size={15} /> This browser doesn't support location lookup. Switch to "Search by area" instead.</p>}
-              {(locationState === 'ready' || locationState === 'denied') && (
-                <button type="button" className="chip" onClick={requestLocation}>Try again</button>
-              )}
             </div>
           )}
 
@@ -196,7 +218,7 @@ function PlumberSearch() {
             {plumbers.map((p) => (
               <article className="plumber-card" key={p.id}>
                 <div className="plumber-card-top">
-                  <Link to={`/plumbers/${p.id}`} className="plumber-avatar" aria-label={`View ${p.name}'s profile`}>{p.photo_url ? <img src={p.photo_url} alt="" /> : (p.name || 'P').charAt(0).toUpperCase()}</Link>
+                  <Link to={`/plumbers/${p.id}`} className="plumber-avatar" aria-label={`View ${p.name}'s profile`}>{p.photo_url ? <img src={assetUrl(p.photo_url)} alt="" /> : (p.name || 'P').charAt(0).toUpperCase()}</Link>
                   <div className="plumber-card-heading">
                     <div className="plumber-name-row">
                       <Link to={`/plumbers/${p.id}`} className="plumber-name-link"><h3>{p.name}</h3></Link>
@@ -205,7 +227,7 @@ function PlumberSearch() {
                     <p className="plumber-profession">{p.profession || 'Plumbing professional'} · {Number(p.experience_years || 0)} yrs experience</p>
                   </div>
                 </div>
-                <p className="plumber-location"><Icon name="mapPin" size={14} /> {p.location_name || 'Service area available'}{p.distance_km != null ? ` · ${Number(p.distance_km).toFixed(1)} km away` : ''}</p>
+                <p className="plumber-location"><Icon name="mapPin" size={14} /> {p.location_name || 'Service area available'}{p.distance_km != null ? ` · ${formatDistance(p.distance_km)}` : p.area_match ? ' · Serves your area' : ''}</p>
                 <div className="plumber-meta">
                   <Stars rating={p.rating} count={p.review_count} size={13} />
                   <span className="tag">{p.work_mode === 'team' ? 'Team' : 'Solo'}</span>

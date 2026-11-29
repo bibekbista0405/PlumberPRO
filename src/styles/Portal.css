@@ -103,3 +103,16 @@
 .pt-hero-copy{margin:0}
 .pt-hero-badge{margin-left:auto}
 .pt-hero-bg{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+
+/* Dark theme: --primary is light there, so filled controls need dark text */
+:root[data-theme="dark"] .pt-btn.solid,
+:root[data-theme="dark"] .pt-pills button.on,
+:root[data-theme="dark"] .admin-pills button.on,
+:root[data-theme="dark"] .chat-send,
+:root[data-theme="dark"] .chat-jump,
+:root[data-theme="dark"] .ib-row-bottom em,
+:root[data-theme="dark"] .msg.mine .msg-bubble{color:#03231d}
+:root[data-theme="dark"] .pt-pills button.on b,
+:root[data-theme="dark"] .admin-pills button.on b{background:rgba(3,35,29,.2);color:#03231d}
+:root[data-theme="dark"] .msg.failed .msg-bubble{background:#a03421;color:#fff}
+:root[data-theme="dark"] .pt-track .pt-dot{color:#03231d}

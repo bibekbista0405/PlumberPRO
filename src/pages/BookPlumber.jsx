@@ -52,8 +52,9 @@ function BookPlumber() {
     const file = e.target.files?.[0];
     setPhotoError('');
     if (!file) return;
-    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) { setPhotoError('Choose a JPG, PNG or WEBP image.'); e.target.value = ''; return; }
-    if (file.size > 3 * 1024 * 1024) { setPhotoError('The photo must be 3MB or smaller.'); e.target.value = ''; return; }
+    // Photos are resized in the browser before upload (utils/imageUpload), so large phone shots are fine.
+    if (!/^image\//.test(file.type)) { setPhotoError('Choose an image file.'); e.target.value = ''; return; }
+    if (file.size > 25 * 1024 * 1024) { setPhotoError('That photo is too large. Please choose one under 25MB.'); e.target.value = ''; return; }
     setPhoto(file);
     setPhotoPreview(URL.createObjectURL(file));
   };
@@ -145,7 +146,7 @@ function BookPlumber() {
               {photoPreview ? (
                 <div className="photo-pick-preview"><img src={photoPreview} alt="Selected" /><button type="button" onClick={clearPhoto}><Icon name="close" size={13} /></button></div>
               ) : (
-                <label className="photo-upload-btn">Attach a photo<input type="file" accept="image/jpeg,image/png,image/webp" onChange={pickPhoto} hidden /></label>
+                <label className="photo-upload-btn">Attach a photo<input type="file" accept="image/*" onChange={pickPhoto} hidden /></label>
               )}
               <span className="photo-upload-hint">A photo often gets you a faster, more accurate response.</span>
             </div>

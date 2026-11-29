@@ -19,6 +19,13 @@ function notFound(req, res) {
 // any log aggregator (CloudWatch, Loki, a hosted logging service) without
 // changing this code, since it's already just structured stdout.
 function errorHandler(err, req, res, next) {
+  if (err && err.name === 'MulterError') {
+    err.status = err.code === 'LIMIT_FILE_SIZE' ? 413 : 400;
+    if (err.code === 'LIMIT_FILE_SIZE') err.message = 'That image is too large. Please choose a smaller photo (max 4MB).';
+    else if (err.code === 'LIMIT_UNEXPECTED_FILE') err.message = 'Unexpected upload field.';
+  } else if (err && /^Only JPG, PNG, or WEBP/.test(err.message || '')) {
+    err.status = 400;
+  }
   const status = err.status || 500;
   const entry = {
     level: 'error',

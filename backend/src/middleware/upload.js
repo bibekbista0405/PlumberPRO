@@ -12,35 +12,25 @@ const uploadRoot = process.env.VERCEL
 
 const ALLOWED_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 
-function makeUploader(subfolder, prefix) {
-  const dir = path.join(uploadRoot, subfolder);
-  fs.mkdirSync(dir, { recursive: true });
-  const storage = multer.diskStorage({
-    destination: (req, file, cb) => cb(null, dir),
-    filename: (req, file, cb) => {
-      const ext = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp' }[file.mimetype] || '.jpg';
-      cb(null, `${prefix}-${req.user.id}-${Date.now()}${ext}`);
-    },
-  });
-  const uploader = multer({
-    storage,
-    limits: { fileSize: 3 * 1024 * 1024 }, // 3MB
+// Files are kept in memory and written to PostgreSQL by utils/imageStore, so
+// uploads survive serverless deployments. The browser resizes photos before
+// upload; the 4MB cap stays under Vercel's ~4.5MB request body limit.
+function makeUploader() {
+  return multer({
+    storage: multer.memoryStorage(),
+    limits: { fileSize: 4 * 1024 * 1024, files: 1 },
     fileFilter: (req, file, cb) => {
       if (!ALLOWED_TYPES.has(file.mimetype)) return cb(new Error('Only JPG, PNG, or WEBP images are allowed.'));
       cb(null, true);
     },
   });
-  return { uploader, dir, urlPrefix: `/uploads/${subfolder}` };
 }
 
-const plumberPhotos = makeUploader('plumbers', 'plumber');
-const bookingPhotos = makeUploader('bookings', 'booking');
+const plumberPhotos = makeUploader();
+const bookingPhotos = makeUploader();
 
 module.exports = {
   uploadRoot,
-  photoUpload: plumberPhotos.uploader,
-  uploadDir: plumberPhotos.dir,
-  bookingPhotoUpload: bookingPhotos.uploader,
-  bookingUploadDir: bookingPhotos.dir,
-  bookingUrlPrefix: bookingPhotos.urlPrefix,
+  photoUpload: plumberPhotos,
+  bookingPhotoUpload: bookingPhotos,
 };

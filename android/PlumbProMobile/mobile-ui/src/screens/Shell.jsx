@@ -1,0 +1,89 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { motion, AnimatePresence, useDragControls, useMotionValue, animate } from 'framer-motion';
+import Icon from '../ui/Icon';
+import { Button, Screen } from '../ui/kit';
+import { EmptyArt } from '../ui/art';
+import { useAuth } from '../state/app';
+import { useNav } from '../state/nav';
+import { useData, bump } from '../state/data';
+import { useToast } from '../state/app';
+import { api } from '../lib/api';
+import { Home, Explore, Bookings } from './Customer';
+import { Inbox, Chat, Notifications, BookingDetail, ProfileTab } from './Common';
+import { PlumberDetail, BookingFlow } from './Detail';
+import { PlumberHome, PlumberJobs, EditProfile } from './PlumberApp';
+
+const TABS = {
+  customer: [['home', 'Home', 'home', Home], ['explore', 'Explore', 'search', Explore], ['bookings', 'Bookings', 'calendar', Bookings], ['inbox', 'Chat', 'chat', Inbox], ['profile', 'Profile', 'user', ProfileTab]],
+  plumber: [['home', 'Today', 'home', PlumberHome], ['jobs', 'Jobs', 'briefcase', PlumberJobs], ['inbox', 'Chat', 'chat', Inbox], ['profile', 'Profile', 'user', ProfileTab]],
+};
+const SCREENS = { PlumberDetail, BookingFlow, BookingDetail, Chat, Notifications, EditProfile };
+
+function AdminNotice() {
+  const { logout, user } = useAuth();
+  return <Screen><div className="empty" style={{ paddingTop: 80 }}><EmptyArt icon="shield" /><h3>Admin tools live on the web</h3><p>Hi {user.name}. Managing users, plumbers and bookings is available in the PlumbPro web dashboard. This app is for customers and plumbers.</p><Button onClick={logout}>Sign out</Button></div></Screen>;
+}
+
+function StackLayer({ item, index, top, count, onPop }) {
+  const Comp = SCREENS[item.name];
+  const nav = useNav();
+  const controls = useDragControls();
+  const x = useMotionValue(0);
+  return (
+    <motion.div className="layer pushed" key={item.key}
+      initial={{ x: '100%' }} animate={{ x: top ? 0 : '-26%' }} exit={{ x: '100%', transition: { type: 'spring', stiffness: 380, damping: 40 } }} transition={{ type: 'spring', stiffness: 380, damping: 40 }}
+      style={{ zIndex: 50 + index }} drag={top ? 'x' : false} dragControls={controls} dragListener={false} dragConstraints={{ left: 0, right: 0 }} dragElastic={{ left: 0, right: 1 }} dragSnapToOrigin
+      onDragEnd={(_, i) => { if (i.offset.x > 110 || i.velocity.x > 520) onPop(); }}>
+      {top && <div className="edge" onPointerDown={(e) => controls.start(e)} />}
+      <Comp {...item.props} pop={onPop} replace={nav.replace} />
+      {!top && <div style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,.18)', pointerEvents: 'none' }} />}
+    </motion.div>
+  );
+}
+
+export default function Shell() {
+  const { user } = useAuth(); const nav = useNav();
+  const tabs = TABS[user.role];
+  const unread = useData('unread', api.unreadCount, { interval: 15000, enabled: !!tabs });
+  const toast = useToast();
+  const visited = useRef(new Set(['home']));
+  useEffect(() => {
+    const refresh = () => ['notifs', 'unread', 'bookings', 'booking', 'convos', 'chat'].forEach((k) => bump(k));
+    const onPush = (e) => { refresh(); const d = e.detail || {}; toast(d.title ? `${d.title}${d.body ? `: ${d.body}` : ''}` : 'New notification'); };
+    const onOpen = (e) => { refresh(); const url = String(e.detail?.data?.url || ''); if (url.includes('plumber-dashboard') && user.role === 'plumber') nav.setTab('jobs'); else nav.push('Notifications'); };
+    window.addEventListener('pp:push', onPush); window.addEventListener('pp:push-open', onOpen);
+    return () => { window.removeEventListener('pp:push', onPush); window.removeEventListener('pp:push-open', onOpen); };
+  }, [nav, toast, user.role]);
+  if (!tabs) return <AdminNotice />;
+  visited.current.add(nav.tab);
+  const hasStack = nav.stack.length > 0;
+  const n = unread.data?.unread || 0;
+
+  return (
+    <div className="app" style={{ position: 'absolute' }}>
+      <motion.div className="layer" animate={{ x: hasStack ? '-26%' : 0 }} transition={{ type: 'spring', stiffness: 380, damping: 40 }}>
+        {tabs.map(([key, , , Comp]) => visited.current.has(key) && (
+          <motion.div key={key} className="layer" initial={false} animate={{ opacity: nav.tab === key ? 1 : 0, scale: nav.tab === key ? 1 : .985 }} transition={{ duration: .22 }} style={{ pointerEvents: nav.tab === key ? 'auto' : 'none', visibility: nav.tab === key ? 'visible' : 'hidden' }}><Comp /></motion.div>))}
+        <div className="tabbar" role="tablist">
+          {tabs.map(([key, label, icon]) => {
+            const on = nav.tab === key;
+            return (
+              <button key={key} role="tab" aria-selected={on} className={`tab ${on ? 'on' : ''}`} onClick={() => nav.setTab(key)}>
+                {on && <motion.span layoutId="tab-blob" className="tab-blob" transition={{ type: 'spring', stiffness: 420, damping: 34 }} />}
+                <span className="tab-in">
+                  <motion.span animate={{ y: on ? -1 : 0, scale: on ? 1.1 : 1 }} transition={{ type: 'spring', stiffness: 500, damping: 18 }} style={{ position: 'relative', display: 'grid' }}>
+                    <Icon name={icon} size={23} stroke={on ? 2.3 : 1.9} />
+                    {key === 'inbox' && n > 0 && <motion.i className="tab-dot" initial={{ scale: 0 }} animate={{ scale: 1 }} style={{ fontStyle: 'normal' }}>{n > 9 ? '9+' : n}</motion.i>}
+                  </motion.span>
+                  {label}
+                </span>
+              </button>);
+          })}
+        </div>
+      </motion.div>
+      <AnimatePresence initial={false}>
+        {nav.stack.map((item, i) => <StackLayer key={item.key} item={item} index={i} top={i === nav.stack.length - 1} count={nav.stack.length} onPop={nav.pop} />)}
+      </AnimatePresence>
+    </div>
+  );
+}

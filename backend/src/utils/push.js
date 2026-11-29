@@ -3,6 +3,9 @@
 // Generate one with: node backend/scripts/generate-vapid-keys.js
 // then set VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY in .env. Until then, this
 // silently no-ops so nothing breaks.
+const { isFcmEnabled, sendToTokens } = require('./fcm');
+const { listTokens, deleteTokens } = require('./deviceTokens');
+
 let webpush;
 try {
   webpush = require('web-push');
@@ -28,27 +31,35 @@ function isPushEnabled() {
   return ensureConfigured();
 }
 
-// Sends to every subscription for a user; drops any subscription the push
-// service reports as gone (410/404) so the table doesn't accumulate dead rows.
-async function sendPush(pool, userId, payload) {
+// Sends to every browser subscription and every mobile-app device token of a user; drops any
+// endpoint/token the push service reports as gone so the tables don't accumulate dead rows.
+async function sendWebPush(pool, userId, payload) {
   if (!ensureConfigured()) return;
-  try {
-    const [subs] = await pool.query('SELECT id, endpoint, p256dh, auth FROM push_subscriptions WHERE user_id = ?', [userId]);
-    await Promise.all(subs.map(async (sub) => {
-      try {
-        await webpush.sendNotification(
-          { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
-          JSON.stringify(payload)
-        );
-      } catch (err) {
-        if (err.statusCode === 404 || err.statusCode === 410) {
-          await pool.query('DELETE FROM push_subscriptions WHERE id = ?', [sub.id]);
-        }
+  const [subs] = await pool.query('SELECT id, endpoint, p256dh, auth FROM push_subscriptions WHERE user_id = ?', [userId]);
+  await Promise.all(subs.map(async (sub) => {
+    try {
+      await webpush.sendNotification(
+        { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
+        JSON.stringify(payload)
+      );
+    } catch (err) {
+      if (err.statusCode === 404 || err.statusCode === 410) {
+        await pool.query('DELETE FROM push_subscriptions WHERE id = ?', [sub.id]);
       }
-    }));
-  } catch {
-    // Push is a courtesy channel; never let a failure here break the caller.
-  }
+    }
+  }));
+}
+
+async function sendDevicePush(userId, payload) {
+  if (!isFcmEnabled()) return;
+  const tokens = await listTokens(userId);
+  const dead = await sendToTokens(tokens, payload);
+  await deleteTokens(dead);
+}
+
+async function sendPush(pool, userId, payload) {
+  // Each channel is independent: one failing must not stop the other, or the caller.
+  await Promise.allSettled([sendWebPush(pool, userId, payload), sendDevicePush(userId, payload)]);
 }
 
 module.exports = { sendPush, isPushEnabled };

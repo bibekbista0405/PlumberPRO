@@ -1,3 +1,4 @@
+import { prepareImage } from '../utils/imageUpload';
 import { apiRequest } from './apiClient';
 export const createBooking = (payload) => apiRequest('/bookings', { method: 'POST', body: JSON.stringify(payload) });
 export const getMyBookings = () => apiRequest('/bookings/my');
@@ -7,5 +8,5 @@ export const getAdminBookings = () => apiRequest('/bookings/admin/all');
 export const updateAdminBooking = (id, payload) => apiRequest(`/bookings/${id}/admin`, { method: 'PATCH', body: JSON.stringify(payload) });
 export const getPlumberBookings = () => apiRequest('/bookings/plumber');
 export const updatePlumberBooking = (id, status) => apiRequest(`/bookings/${id}/plumber`, { method: 'PATCH', body: JSON.stringify({ status }) });
-export const uploadBookingPhoto = (id, file) => { const form = new FormData(); form.append('photo', file); return apiRequest(`/bookings/${id}/photo`, { method: 'POST', body: form }); };
-export const uploadCompletionPhoto = (id, file) => { const form = new FormData(); form.append('photo', file); return apiRequest(`/bookings/${id}/completion-photo`, { method: 'POST', body: form }); };
+export const uploadBookingPhoto = async (id, file) => { const form = new FormData(); form.append('photo', await prepareImage(file)); return apiRequest(`/bookings/${id}/photo`, { method: 'POST', body: form }); };
+export const uploadCompletionPhoto = async (id, file) => { const form = new FormData(); form.append('photo', await prepareImage(file)); return apiRequest(`/bookings/${id}/completion-photo`, { method: 'POST', body: form }); };

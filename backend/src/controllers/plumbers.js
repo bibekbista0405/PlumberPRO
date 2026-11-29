@@ -1,8 +1,6 @@
-const fs = require('fs');
-const path = require('path');
 const { pool } = require('../config/db');
 const { sanitizeFields } = require('../utils/sanitize');
-const { uploadDir } = require('../middleware/upload');
+const { saveImage, deleteByUrl } = require('../utils/imageStore');
 const { trackEvent } = require('../utils/analytics');
 
 const profileFields = `
@@ -24,48 +22,74 @@ const ratingJoin = `
 
 const { parseBoolean, validateProfileInput } = require('../utils/plumberProfileValidation');
 
+// Great-circle distance (haversine) between a fixed point and a plumber's saved
+// coordinates, in km. Haversine stays accurate at short distances, unlike the
+// spherical law of cosines. Placeholders: lat, lng, lat.
+const HAVERSINE_SQL = `(2 * 6371 * ASIN(SQRT(LEAST(1,
+    POWER(SIN(RADIANS(pp.latitude - ?) / 2), 2) +
+    COS(RADIANS(?)) * COS(RADIANS(pp.latitude)) * POWER(SIN(RADIANS(pp.longitude - ?) / 2), 2)
+  ))))`;
+// Placeholders are filled in (lat, lat, lng) order below.
+
+const escapeLike = (value) => String(value).replace(/[\\%_]/g, (m) => `\\${m}`);
+
+// Strict numeric parse: Number('') is 0, which would silently mean "0,0".
+function parseCoordinate(raw, min, max) {
+  if (raw === undefined || raw === null || String(raw).trim() === '') return null;
+  const n = Number(raw);
+  return Number.isFinite(n) && n >= min && n <= max ? n : null;
+}
+
 async function searchPlumbers(req, res, next) {
   try {
     const q = String(req.query.q || '').trim();
-    const latValue = Number(req.query.lat);
-    const lngValue = Number(req.query.lng);
-    const hasCoords = Number.isFinite(latValue) && Number.isFinite(lngValue);
+    const latValue = parseCoordinate(req.query.lat, -90, 90);
+    const lngValue = parseCoordinate(req.query.lng, -180, 180);
+    const hasCoords = latValue !== null && lngValue !== null;
     const radius = Math.min(Math.max(Number(req.query.radius) || 25, 1), 100);
-    const params = [];
+    // Area names derived from the searcher's position (e.g. "Baneshwor,Kathmandu").
+    // Used so verified plumbers who listed only a text service area, with no saved
+    // coordinates, are still found instead of silently dropped from "near me".
+    const areas = hasCoords
+      ? String(req.query.area || '').split(',').map((v) => v.trim()).filter((v) => v.length >= 3 && v.length <= 60).slice(0, 5)
+      : [];
 
-    let where = `
-      WHERE u.role = 'plumber'
-        AND u.status = 'active'
-        AND pp.available = 1
-        AND pp.verified = 1
-    `;
+    const where = [`u.role = 'plumber'`, `u.status = 'active'`, `pp.available = 1`, `pp.verified = 1`];
+    const whereParams = [];
 
     if (q) {
-      where += ` AND (pp.location_name LIKE ? OR pp.profession LIKE ? OR u.name LIKE ?)`;
-      const term = `%${q}%`;
-      params.push(term, term, term);
+      where.push(`(pp.location_name ILIKE ? OR pp.profession ILIKE ? OR u.name ILIKE ?)`);
+      const term = `%${escapeLike(q)}%`;
+      whereParams.push(term, term, term);
     }
 
     const service = String(req.query.service || '').trim();
     if (service) {
-      where += ` AND (pp.profession LIKE ? OR pp.bio LIKE ?)`;
-      const term = `%${service}%`;
-      params.push(term, term);
+      where.push(`(pp.profession ILIKE ? OR pp.bio ILIKE ?)`);
+      const term = `%${escapeLike(service)}%`;
+      whereParams.push(term, term);
     }
 
-    let distanceSelect = `NULL AS distance_km`;
-    let distanceFilter = '';
-
+    let selectDistance = `NULL::float AS distance_km, FALSE AS area_match`;
+    const selectParams = [];
+    let order = '';
     if (hasCoords) {
-      // Clamp ACOS input to [-1, 1] to avoid floating point domain errors.
-      distanceSelect = `6371 * ACOS(LEAST(1, GREATEST(-1,
-        COS(RADIANS(?)) * COS(RADIANS(pp.latitude)) * COS(RADIANS(pp.longitude) - RADIANS(?)) +
-        SIN(RADIANS(?)) * SIN(RADIANS(pp.latitude))
-      ))) AS distance_km`;
-      params.unshift(latValue, lngValue, latValue);
-      const distanceExpr = `6371 * ACOS(LEAST(1, GREATEST(-1, COS(RADIANS(?)) * COS(RADIANS(pp.latitude)) * COS(RADIANS(pp.longitude) - RADIANS(?)) + SIN(RADIANS(?)) * SIN(RADIANS(pp.latitude)))))`;
-      distanceFilter = ` AND (${distanceExpr}) <= ? AND (pp.service_radius_km IS NULL OR (${distanceExpr}) <= pp.service_radius_km OR pp.can_travel = 1)`;
-      params.push(latValue, lngValue, latValue, radius, latValue, lngValue, latValue);
+      const distance = HAVERSINE_SQL;
+      // Coordinates present: within the searcher's radius and the plumber's own
+      // coverage (or willing to travel). No coordinates: fall back to area-name match.
+      const areaClause = areas.length ? areas.map(() => `pp.location_name ILIKE ?`).join(' OR ') : 'FALSE';
+      const areaParams = areas.map((v) => `%${escapeLike(v)}%`);
+      where.push(`(
+        (pp.latitude IS NOT NULL AND pp.longitude IS NOT NULL
+          AND ${distance} <= ?
+          AND (pp.service_radius_km IS NULL OR ${distance} <= pp.service_radius_km OR pp.can_travel = 1))
+        OR ((pp.latitude IS NULL OR pp.longitude IS NULL) AND (${areaClause}))
+      )`);
+      whereParams.push(latValue, latValue, lngValue, radius, latValue, latValue, lngValue, ...areaParams);
+      selectDistance = `CASE WHEN pp.latitude IS NOT NULL AND pp.longitude IS NOT NULL THEN ${distance} END AS distance_km,
+        (pp.latitude IS NULL OR pp.longitude IS NULL) AS area_match`;
+      selectParams.push(latValue, latValue, lngValue);
+      order = 'distance_km ASC NULLS LAST, ';
     }
 
     const sql = `
@@ -73,19 +97,23 @@ async function searchPlumbers(req, res, next) {
         ${profileFields},
         COALESCE(r.rating, 0) AS rating,
         COALESCE(r.review_count, 0) AS review_count,
-        ${distanceSelect}
+        ${selectDistance}
       FROM users u
       LEFT JOIN plumber_profiles pp ON pp.user_id = u.id
       ${ratingJoin}
-      ${where}
-      ${distanceFilter}
-      ORDER BY ${hasCoords ? 'distance_km ASC, ' : ''}pp.verified DESC, rating DESC, review_count DESC, u.name ASC
+      WHERE ${where.join(' AND ')}
+      ORDER BY ${order}pp.verified DESC, rating DESC, review_count DESC, u.name ASC
       LIMIT 30
     `;
 
-    const [rows] = await pool.query(sql, params);
-    trackEvent('plumber_search', req.user?.id || null, { has_location: hasCoords, has_service_filter: Boolean(service), result_count: rows.length });
-    res.json({ plumbers: rows });
+    const [rows] = await pool.query(sql, [...selectParams, ...whereParams]);
+    // Never expose a plumber's exact saved coordinates to the public search.
+    const plumbers = rows.map(({ latitude, longitude, email, phone, ...rest }) => ({
+      ...rest,
+      distance_km: rest.distance_km === null || rest.distance_km === undefined ? null : Math.round(Number(rest.distance_km) * 10) / 10,
+    }));
+    trackEvent('plumber_search', req.user?.id || null, { has_location: hasCoords, has_service_filter: Boolean(service), result_count: plumbers.length });
+    res.json({ plumbers });
   } catch (err) {
     next(err);
   }
@@ -241,7 +269,7 @@ async function uploadProfilePhoto(req, res, next) {
   try {
     if (!req.file) return res.status(400).json({ message: 'No image was uploaded.' });
     const [existing] = await pool.query('SELECT photo_url FROM plumber_profiles WHERE user_id = ?', [req.user.id]);
-    const photoUrl = `/uploads/plumbers/${req.file.filename}`;
+    const photoUrl = await saveImage(req.file, 'plumber', req.user.id);
 
     await pool.query(
       `INSERT INTO plumber_profiles (user_id, profession, location_name, photo_url)
@@ -251,11 +279,7 @@ async function uploadProfilePhoto(req, res, next) {
     );
 
     // Clean up the previous photo file so uploads don't accumulate forever.
-    const previous = existing[0]?.photo_url;
-    if (previous && previous.startsWith('/uploads/plumbers/')) {
-      const previousPath = path.join(uploadDir, path.basename(previous));
-      fs.unlink(previousPath, () => {});
-    }
+    await deleteByUrl(existing[0]?.photo_url);
 
     res.json({ photo_url: photoUrl });
   } catch (err) {

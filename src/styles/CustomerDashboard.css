@@ -126,3 +126,9 @@
 .plumber-job-tools>input:focus{outline:2px solid color-mix(in srgb,var(--primary) 35%,transparent);border-color:var(--primary)}
 .plumber-job-tools .customer-booking-filters{margin:0}
 .plumber-dashboard button:disabled{opacity:.58;cursor:not-allowed}
+
+.profile-loc-row{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-bottom:12px}
+.profile-loc-btn{display:inline-flex;align-items:center;gap:7px;padding:9px 14px;border-radius:10px;border:1px solid var(--border,rgba(128,128,128,.35));background:transparent;color:var(--text);font-weight:700;font-size:.82rem;cursor:pointer}
+.profile-loc-btn:disabled{opacity:.6;cursor:progress}
+.profile-loc-status{font-size:.78rem;color:var(--muted,#8a94a6)}
+.profile-loc-status.ok{color:#0f9d6b}

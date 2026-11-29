@@ -3,9 +3,7 @@ const { createNotification } = require('./notifications');
 const { sendPush } = require('../utils/push');
 const { sendEmail, wrap } = require('../utils/email');
 const { trackEvent } = require('../utils/analytics');
-const { bookingUrlPrefix, bookingUploadDir } = require('../middleware/upload');
-const fs = require('fs');
-const path = require('path');
+const { saveImage, deleteByUrl } = require('../utils/imageStore');
 const { validateBookingInput } = require('../utils/bookingValidation');
 
 const bookingSelect = `
@@ -39,9 +37,8 @@ function canTransition(from, to) {
   return Array.isArray(TRANSITIONS[from]) && TRANSITIONS[from].includes(to);
 }
 
-function removeUploadedFile(file) {
-  if (file?.path) fs.unlink(file.path, () => {});
-}
+// Uploads are held in memory (see middleware/upload), so there is no temp file to remove.
+function removeUploadedFile() {}
 
 async function logHistory(connection, bookingId, status, changedBy, note = null) {
   await connection.query(
@@ -308,12 +305,9 @@ async function uploadBookingPhoto(req, res, next) {
       return res.status(400).json({ message: 'Photos can only be added before work starts.' });
     }
 
-    const url = `${bookingUrlPrefix}/${req.file.filename}`;
+    const url = await saveImage(req.file, 'booking', req.user.id);
     await pool.query('UPDATE bookings SET photo_url = ? WHERE id = ?', [url, req.params.id]);
-    if (rows[0].photo_url) {
-      const previousPath = path.join(bookingUploadDir, path.basename(rows[0].photo_url));
-      fs.unlink(previousPath, () => {});
-    }
+    await deleteByUrl(rows[0].photo_url);
     res.json({ photo_url: url });
   } catch (err) { removeUploadedFile(req.file); next(err); }
 }
@@ -330,12 +324,9 @@ async function uploadCompletionPhoto(req, res, next) {
       return res.status(400).json({ message: 'Completion photos can be added once the job is in progress or done.' });
     }
 
-    const url = `${bookingUrlPrefix}/${req.file.filename}`;
+    const url = await saveImage(req.file, 'booking', req.user.id);
     await pool.query('UPDATE bookings SET completion_photo_url = ? WHERE id = ?', [url, req.params.id]);
-    if (rows[0].completion_photo_url) {
-      const previousPath = path.join(bookingUploadDir, path.basename(rows[0].completion_photo_url));
-      fs.unlink(previousPath, () => {});
-    }
+    await deleteByUrl(rows[0].completion_photo_url);
     res.json({ completion_photo_url: url });
   } catch (err) { removeUploadedFile(req.file); next(err); }
 }

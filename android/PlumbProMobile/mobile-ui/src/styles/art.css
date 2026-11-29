@@ -1,0 +1,24 @@
+.waves{position:absolute;left:0;right:0;bottom:0;height:100%;max-height:90px;overflow:hidden;pointer-events:none}
+.waves svg{position:absolute;bottom:0;left:0;width:200%;height:100%;will-change:transform}
+.waves .w1{animation:wv 9s linear infinite;opacity:.35}
+.waves .w2{animation:wv 6s linear infinite reverse;opacity:.5;bottom:-6px}
+.waves .w3{animation:wv 4.5s linear infinite;opacity:.8;bottom:-12px}
+@keyframes wv{to{transform:translate3d(-50%,0,0)}}
+.bubble{position:absolute;bottom:-20px;border-radius:50%;border:1.5px solid rgba(255,255,255,.45);background:radial-gradient(circle at 30% 30%,rgba(255,255,255,.5),rgba(255,255,255,.05));animation:bub linear infinite;will-change:transform,opacity}
+@keyframes bub{0%{transform:translate3d(0,0,0) scale(.6);opacity:0}15%{opacity:1}100%{transform:translate3d(var(--dx,12px),-520px,0) scale(1.1);opacity:0}}
+.blob{position:relative;display:grid;place-items:center;width:120px;height:120px;color:var(--pt)}
+.blob::before{content:"";position:absolute;inset:0;background:color-mix(in srgb,var(--primary) 14%,transparent);animation:morph 7s ease-in-out infinite}
+@keyframes morph{0%,100%{border-radius:58% 42% 55% 45%/48% 55% 45% 52%;transform:rotate(0)}50%{border-radius:42% 58% 45% 55%/55% 45% 55% 45%;transform:rotate(25deg)}}
+.blob svg{position:relative;animation:flt 3.4s ease-in-out infinite}
+@keyframes flt{50%{transform:translateY(-6px)}}
+.pulse-ring{position:absolute;border-radius:50%;border:2px solid var(--pt);animation:ring 2.6s ease-out infinite;opacity:0}
+@keyframes ring{0%{transform:scale(.3);opacity:.7}100%{transform:scale(1);opacity:0}}
+.flow{position:relative;height:10px;border-radius:5px;background:var(--surface2);overflow:hidden}
+.flow i{position:absolute;inset:0;border-radius:5px;background:linear-gradient(90deg,var(--primary),var(--primary2));transform-origin:left}
+.flow i::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(110deg,transparent 0 12px,rgba(255,255,255,.35) 12px 20px);animation:flw 1s linear infinite}
+@keyframes flw{to{background-position:40px 0}}
+.dots{display:flex;gap:6px}
+.dots i{height:7px;width:7px;border-radius:4px;background:rgba(255,255,255,.35);transition:all .35s var(--ease)}
+.dots i.on{width:24px;background:#fff}
+.live-dot{width:9px;height:9px;border-radius:50%;background:var(--green);position:relative}
+.live-dot::after{content:"";position:absolute;inset:0;border-radius:50%;background:var(--green);animation:ring 1.8s ease-out infinite}

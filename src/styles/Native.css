@@ -1,0 +1,8 @@
+/* Only active inside the Android app (html.native-app). */
+html.native-app{--sa-top:var(--safe-area-inset-top,env(safe-area-inset-top,0px));--sa-bottom:var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px))}
+html.native-app body{padding-top:var(--sa-top);padding-bottom:var(--sa-bottom);-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;overscroll-behavior-y:none}
+html.native-app input,html.native-app textarea,html.native-app [contenteditable]{-webkit-user-select:text;user-select:text}
+html.native-app::before{content:"";position:fixed;top:0;left:0;right:0;height:var(--sa-top);background:#0f6659;z-index:5000}
+html.native-app .navbar,html.native-app .dash-topbar{top:var(--sa-top)}
+html.native-app .sidebar{padding-top:calc(18px + var(--sa-top))}
+html.native-app .announce{display:none}

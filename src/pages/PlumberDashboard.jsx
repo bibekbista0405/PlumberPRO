@@ -1,7 +1,9 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { assetUrl } from '../api/apiClient';
 import '../styles/CustomerDashboard.css';
 import '../styles/BookingChat.css';
 import '../styles/MessagesInbox.css';
+import { getBestPosition, reverseGeocode, describeAccuracy } from '../utils/location';
 import Icon from '../components/Icon';
 import { useAuth } from '../context/AuthContext';
 import { getPlumberBookings, updatePlumberBooking, uploadCompletionPhoto } from '../api/bookingApi';
@@ -42,8 +44,20 @@ function PlumberDashboard() {
     } catch (e) { setError(e.message); }
     finally { setUpdatingJobId(null); }
   };
+  const [locBusy, setLocBusy] = useState(false);
+  const [locNote, setLocNote] = useState('');
+  const detectServiceLocation = async () => {
+    setLocBusy(true); setLocNote(''); setError('');
+    try {
+      const fix = await getBestPosition({ goodAccuracy: 60, timeoutMs: 12000 });
+      const place = await reverseGeocode(fix.lat, fix.lng);
+      setProfile(p => ({ ...p, latitude: fix.lat.toFixed(7), longitude: fix.lng.toFixed(7), location_name: place?.label || p.location_name }));
+      setLocNote(`Coordinates captured (${describeAccuracy(fix.accuracy)}). Press "Save profile" so customers near you can find you.`);
+    } catch (e) { setError(e.message || 'Could not detect your location.'); }
+    finally { setLocBusy(false); }
+  };
   const saveProfile = async e => { e.preventDefault(); setSaving(true); setError(''); setMessage(''); try { const data = await updateMyPlumberProfile(profile); setProfile(data.profile); setMessage('Profile updated. Verification status is controlled by the platform.') } catch (e) { setError(e.message) } finally { setSaving(false) } };
-  const changePhoto = async e => { const file = e.target.files?.[0]; if (!file) return; setPhotoBusy(true); setError(''); try { const data = await uploadPlumberPhoto(file); setProfile(v => ({ ...v, photo_url: data.photo_url })) } catch (err) { setError(err.message) } finally { setPhotoBusy(false); e.target.value = '' } };
+  const changePhoto = async e => { const file = e.target.files?.[0]; if (!file) return; setPhotoBusy(true); setError(''); try { const data = await uploadPlumberPhoto(file); setProfile(v => ({ ...v, photo_url: data.photo_url })); setMessage('Profile photo updated.') } catch (err) { setError(err.message) } finally { setPhotoBusy(false); e.target.value = '' } };
   const addCompletionPhoto = async (id, file) => { if (!file) return; setCompletionBusy(true); setError(''); try { await uploadCompletionPhoto(id, file); load() } catch (err) { setError(err.message) } finally { setCompletionBusy(false) } };
   const active = bookings.filter(b => ['confirmed', 'on_the_way', 'arrived', 'in_progress', 'assigned'].includes(b.status)).length; const completed = bookings.filter(b => b.status === 'completed' || b.status === 'reviewed').length;
   const recentJobs = bookings.slice(0, 5);
@@ -117,10 +131,10 @@ function PlumberDashboard() {
           <div className="profile-layout">
             <aside className="profile-summary-card">
               <div className="profile-summary-photo">
-                {profile.photo_url ? <img src={profile.photo_url} alt="Your profile" /> : <span>{(user?.name || 'P').charAt(0).toUpperCase()}</span>}
+                {profile.photo_url ? <img src={assetUrl(profile.photo_url)} alt="Your profile" /> : <span>{(user?.name || 'P').charAt(0).toUpperCase()}</span>}
                 <label className="profile-photo-edit" title="Change photo">
                   {photoBusy ? <Icon name="refresh" size={14} /> : <Icon name="camera" size={14} />}
-                  <input type="file" accept="image/jpeg,image/png,image/webp" onChange={changePhoto} disabled={photoBusy} hidden />
+                  <input type="file" accept="image/*" onChange={changePhoto} disabled={photoBusy} hidden />
                 </label>
               </div>
               <strong className="profile-summary-name">{user?.name}</strong>
@@ -131,7 +145,7 @@ function PlumberDashboard() {
                 <div><strong>{completed}</strong><span>Jobs done</span></div>
                 <div><strong>{Number(profile.experience_years || 0)}</strong><span>Yrs exp.</span></div>
               </div>
-              <p className="profile-photo-hint">{photoBusy ? 'Uploading…' : 'Tap the icon on your photo to update it. JPG, PNG or WEBP, up to 3MB.'}</p>
+              <p className="profile-photo-hint">{photoBusy ? 'Uploading…' : 'Tap the icon on your photo to update it. Any photo works; we resize it for you.'}</p>
             </aside>
 
             <form onSubmit={saveProfile} className="profile-form-card">
@@ -148,6 +162,11 @@ function PlumberDashboard() {
 
               <div className="profile-form-section">
                 <h3>Service area &amp; availability</h3>
+                <div className="profile-loc-row">
+                  <button type="button" className="profile-loc-btn" onClick={detectServiceLocation} disabled={locBusy}><Icon name="mapPin" size={15} /> {locBusy ? 'Detecting…' : 'Detect my service location'}</button>
+                  <span className={`profile-loc-status ${profile.latitude && profile.longitude ? 'ok' : ''}`}>{profile.latitude && profile.longitude ? 'Map coordinates saved: nearby customers can find you by distance.' : 'No map coordinates yet: you only appear in area-name searches.'}</span>
+                </div>
+                {locNote && <div className="form-success">{locNote}</div>}
                 <div className="profile-grid">
                   <label>Service area<input value={profile.location_name || ''} onChange={e => setProfile({ ...profile, location_name: e.target.value })} required /></label>
                   <label>Service radius<select value={profile.service_radius_km || 15} onChange={e => setProfile({ ...profile, service_radius_km: e.target.value })}><option value="10">10 km</option><option value="15">15 km</option><option value="25">25 km</option><option value="50">50 km</option></select></label>
@@ -172,9 +191,9 @@ function PlumberDashboard() {
 
       {selected && <div className="modal-backdrop" onClick={() => setSelected(null)}><div className="modal-card modal-wide" onClick={e => e.stopPropagation()}><button className="modal-close" onClick={() => setSelected(null)}>×</button><h2>Job #{selected.id}</h2><p><b>Customer:</b> {selected.customer_name} · {selected.customer_phone || selected.customer_email}</p><p><b>Service:</b> {selected.service_name}</p><p><b>Status:</b> {selected.status.replace('_', ' ')}</p><p><b>Date:</b> {new Date(selected.booking_date).toLocaleDateString()} at {String(selected.booking_time).slice(0, 5)}</p><p><b>Address:</b> {selected.address}</p><p><b>Description:</b> {selected.description || 'No additional description.'}</p>
         <div className="booking-photo-row">
-          {selected.photo_url && <div className="booking-photo-block"><span>Customer's photo</span><img src={selected.photo_url} alt="Reported problem" /></div>}
-          {selected.completion_photo_url && <div className="booking-photo-block"><span>Your completion photo</span><img src={selected.completion_photo_url} alt="Completed work" /></div>}
-          {!selected.completion_photo_url && ['in_progress', 'completed'].includes(selected.status) && <label className="photo-upload-btn booking-photo-add">{completionBusy ? 'Uploading…' : 'Add a completion photo'}<input type="file" accept="image/jpeg,image/png,image/webp" hidden disabled={completionBusy} onChange={e => addCompletionPhoto(selected.id, e.target.files?.[0])} /></label>}
+          {selected.photo_url && <div className="booking-photo-block"><span>Customer's photo</span><img src={assetUrl(selected.photo_url)} alt="Reported problem" /></div>}
+          {selected.completion_photo_url && <div className="booking-photo-block"><span>Your completion photo</span><img src={assetUrl(selected.completion_photo_url)} alt="Completed work" /></div>}
+          {!selected.completion_photo_url && ['in_progress', 'completed'].includes(selected.status) && <label className="photo-upload-btn booking-photo-add">{completionBusy ? 'Uploading…' : 'Add a completion photo'}<input type="file" accept="image/*" hidden disabled={completionBusy} onChange={e => addCompletionPhoto(selected.id, e.target.files?.[0])} /></label>}
         </div>
         <div className="booking-chat-wrap"><h3>Messages</h3><BookingChat bookingId={selected.id} plumberAssigned={true} /><p className="chat-inbox-hint">Prefer a full inbox view? Head to the <button type="button" className="link-btn" onClick={() => { setSelected(null); setTab('messages'); loadUnread() }}>Messages tab</button>.</p></div>
       </div></div>}

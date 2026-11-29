@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { assetUrl } from '../api/apiClient';
 import { Link, useParams, useNavigate } from 'react-router-dom';
 import Icon from '../components/Icon';
 import Stars from '../components/Stars';
@@ -94,7 +95,7 @@ function PlumberProfile() {
         <aside className="profile-sidebar">
           <div className="profile-card">
             <div className="profile-avatar">
-              {p.photo_url ? <img src={p.photo_url} alt={p.name} /> : <span>{(p.name || 'P').charAt(0).toUpperCase()}</span>}
+              {p.photo_url ? <img src={assetUrl(p.photo_url)} alt={p.name} /> : <span>{(p.name || 'P').charAt(0).toUpperCase()}</span>}
             </div>
             <div className="profile-name-row">
               <h1>{p.name}</h1>
