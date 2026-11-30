@@ -40,21 +40,22 @@ const TECHNICAL = /SUPERUSER|connection slots|too many (clients|connections)|ECO
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const TIMEOUT_MS = 25000;
 
-async function once(path, { method, body, form, auth, signal }) {
+async function once(path, { method, body, form, raw, auth, signal }) {
   const headers = { 'ngrok-skip-browser-warning': 'true' };
-  if (!form && body !== undefined) headers['Content-Type'] = 'application/json';
+  if (raw) headers['Content-Type'] = 'application/octet-stream';
+  else if (!form && body !== undefined) headers['Content-Type'] = 'application/json';
   const token = tokenStore.get();
   if (auth && token) headers.Authorization = `Bearer ${token}`;
   const ctrl = new AbortController();
   const onAbort = () => ctrl.abort();
   if (signal) { if (signal.aborted) ctrl.abort(); else signal.addEventListener('abort', onAbort, { once: true }); }
   // uploads get longer than ordinary calls
-  const timer = setTimeout(() => ctrl.abort('timeout'), form ? 60000 : TIMEOUT_MS);
+  const timer = setTimeout(() => ctrl.abort('timeout'), form || raw ? 90000 : TIMEOUT_MS);
   let res;
   try {
     res = await fetch(`${API_BASE}/${String(path).replace(/^\/+/, '')}`, {
       method, headers, signal: ctrl.signal,
-      body: form || (body !== undefined ? JSON.stringify(body) : undefined),
+      body: raw || form || (body !== undefined ? JSON.stringify(body) : undefined),
     });
   } catch (e) {
     if (signal?.aborted) throw e; // caller cancelled: let it through untouched
@@ -75,11 +76,11 @@ async function once(path, { method, body, form, auth, signal }) {
   return data;
 }
 
-export async function request(path, { method = 'GET', body, form, auth = true, signal } = {}) {
+export async function request(path, { method = 'GET', body, form, raw, auth = true, signal } = {}) {
   // Reads are retried quietly (the user just sees a spinner); a write is never silently repeated.
   const tries = method === 'GET' ? 4 : 1;
   for (let i = 0; ; i++) {
-    try { return await once(path, { method, body, form, auth, signal }); }
+    try { return await once(path, { method, body, form, raw, auth, signal }); }
     catch (e) {
       if (!(e instanceof ApiError) || !e.retryable || i >= tries - 1 || signal?.aborted) throw e;
       await sleep(Math.min(4000, e.retryAfter ? e.retryAfter * 1000 : 500 * 2 ** i) + Math.random() * 250);
@@ -115,7 +116,27 @@ export const api = {
   uploadCompletionPhoto: (id, file) => { const f = new FormData(); f.append('photo', file); return request(`bookings/${id}/completion-photo`, { method: 'POST', form: f }); },
   conversations: () => request('messages'),
   messages: (bookingId) => request(`messages/${bookingId}`),
-  sendMessage: (bookingId, message) => request(`messages/${bookingId}`, { method: 'POST', body: { message } }),
+  sendMessage: (bookingId, message, attachment_url) => request(`messages/${bookingId}`, { method: 'POST', body: { message, ...(attachment_url ? { attachment_url } : {}) } }),
+  uploadChatImage: (file) => { const f = new FormData(); f.append('photo', file); return request('media/image', { method: 'POST', form: f }); },
+  // Videos go up in 3 MB pieces (the host limits one request to ~4.5 MB); each piece is retried on its own.
+  uploadVideo: async (file, onProgress) => {
+    const init = await request('media/video/init', { method: 'POST', body: { size: file.size } });
+    for (let i = 0; i < init.total_chunks; i += 1) {
+      const part = file.slice(i * init.chunk_bytes, Math.min(file.size, (i + 1) * init.chunk_bytes));
+      for (let attempt = 0; ; attempt += 1) {
+        try { await request(`media/video/${init.token}/${i}`, { method: 'PUT', raw: part }); break; }
+        catch (e) { if (attempt >= 2 || (e.status && e.status < 500 && e.status !== 0)) throw e; await new Promise((r) => setTimeout(r, 700 * (attempt + 1))); }
+      }
+      onProgress?.((i + 1) / init.total_chunks);
+    }
+    return request(`media/video/${init.token}/complete`, { method: 'POST' });
+  },
+  addBookingMedia: (id, url) => request(`bookings/${id}/media`, { method: 'POST', body: { url } }),
+  pendingReviews: () => request('reviews/pending'),
+  bookingReviews: (id) => request(`reviews/booking/${id}`),
+  createCustomerReview: (body) => request('reviews/customer', { method: 'POST', body }),
+  submitFeedback: (body) => request('feedback', { method: 'POST', body }),
+  myFeedback: () => request('feedback/mine'),
   unreadCount: () => request('messages/unread-count'),
   registerDevice: (token) => request('push/device', { method: 'POST', body: { token, platform: 'android' } }),
   removeDevice: (token) => request('push/device/remove', { method: 'POST', body: { token } }),

@@ -14,6 +14,7 @@ import { Inbox, Chat, Notifications, BookingDetail, ProfileTab } from './Common'
 import { PlumberDetail, BookingFlow } from './Detail';
 import { PlumberHome, PlumberJobs, EditProfile } from './PlumberApp';
 import Auth from './Auth';
+import { ReviewFlow } from './Reviews';
 import { GateProvider, LockedPanel, GuestProfile } from '../ui/guest';
 
 const TABS = {
@@ -49,11 +50,31 @@ function StackLayer({ item, index, top, count, onPop }) {
   );
 }
 
+// Asks once per finished booking (per device) for a rating, shortly after the app is opened or a booking completes.
+function ReviewPrompt({ user }) {
+  const nav = useNav();
+  const { data, reload } = useData('reviews:pending', api.pendingReviews, { interval: 90000, enabled: !!user && user.role !== 'admin' });
+  const [open, setOpen] = useState(null);
+  const seen = () => { try { return JSON.parse(localStorage.getItem(`pp:rv:${user.id}`) || '[]'); } catch { return []; } };
+  const mark = (id) => { try { localStorage.setItem(`pp:rv:${user.id}`, JSON.stringify([...seen(), id].slice(-50))); } catch { /* ignore */ } };
+  useEffect(() => {
+    if (open || nav.stack.length) return undefined;
+    const next = (data?.pending || []).find((p) => !seen().includes(p.booking_id));
+    if (!next) return undefined;
+    const t = setTimeout(() => setOpen(next), 2500);
+    return () => clearTimeout(t);
+  }, [data, open, nav.stack.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!open) return null;
+  const booking = { id: open.booking_id, plumber_name: user.role === 'customer' ? open.other_name : undefined, customer_name: user.role === 'plumber' ? open.other_name : undefined };
+  const close = () => { mark(open.booking_id); setOpen(null); bump('booking'); bump('bookings'); reload(); };
+  return <ReviewFlow open booking={booking} role={user.role} askPlatform={!data?.platform_feedback_done} onClose={close} onDone={() => { bump('reviews'); }} />;
+}
+
 export default function Shell({ openAuth }) {
   const { user } = useAuth(); const nav = useNav();
   const tabs = user ? TABS[user.role] : GUEST_TABS;
   const group = user ? user.role : 'guest';
-  const unread = useData('unread', api.unreadCount, { interval: 15000, enabled: !!user && !!tabs });
+  const unread = useData('unread', api.unreadCount, { interval: 30000, enabled: !!user && !!tabs });
   const toast = useToast();
   const visited = useRef(new Set(['home']));
   useEffect(() => { if (openAuth) nav.push('Auth', { mode: 'login' }); }, [openAuth]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -107,6 +128,7 @@ export default function Shell({ openAuth }) {
         {nav.stack.map((item, i) => <StackLayer key={item.key} item={item} index={i} top={i === nav.stack.length - 1} count={nav.stack.length} onPop={nav.pop} />)}
       </AnimatePresence>
     </div>
+    {user && <ReviewPrompt user={user} />}
     </GateProvider>
   );
 }

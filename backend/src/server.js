@@ -139,7 +139,15 @@ app.get('/api/health', async (req, res) => {
     return res.json({ ok: true, service: 'PlumbPro API', database: 'connected' });
   } catch (err) {
     console.error('Health check database connection failed:', err.message);
-    return res.status(503).json({ ok: false, service: 'PlumbPro API', database: 'unavailable' });
+    const text = `${err.code || ''} ${err.message || ''}`;
+    // A short, safe category so a failing deployment can be diagnosed without exposing details.
+    const reason = /53300|connection slots|too many (clients|connections)/i.test(text) ? 'connection_limit'
+      : /28P01|28000|password authentication/i.test(text) ? 'auth_failed'
+      : /3D000|does not exist/i.test(text) ? 'database_missing'
+      : /ENOTFOUND|ECONNREFUSED|EAI_AGAIN/i.test(text) ? 'unreachable'
+      : /timeout|ETIMEDOUT/i.test(text) ? 'timeout'
+      : /SSL|certificate/i.test(text) ? 'ssl' : 'error';
+    return res.status(503).json({ ok: false, service: 'PlumbPro API', database: 'unavailable', reason });
   }
 });
 
@@ -158,6 +166,7 @@ app.use('/api/reports', reportRoutes);
 app.use('/api/messages', messageRoutes);
 app.use('/api/push', pushRoutes);
 app.use('/api/feedback', feedbackRoutes);
+app.use('/api/media', require('./routes/media'));
 app.use('/api/settings', settingsRoutes);
 
 // In local/combined deployments, optionally serve the React build from this

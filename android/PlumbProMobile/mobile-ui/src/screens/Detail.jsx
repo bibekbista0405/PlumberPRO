@@ -10,6 +10,7 @@ import { useData, bump } from '../state/data';
 import { api } from '../lib/api';
 import { nearbyParams } from './Customer';
 import { prepareImage } from '../lib/img';
+import { MediaSheet, UploadPill, videoProblem } from '../ui/media';
 import { haptic, getBestPosition, reverseGeocode } from '../lib/native';
 import { fmtTime, toISODate, fmtDate, timeAgo } from '../lib/format';
 
@@ -86,6 +87,9 @@ export function BookingFlow({ serviceId, plumber: preset, asap, pop, replace }) 
   }, [asap, days]);
   const [step, setStep] = useState(0); const [dir, setDir] = useState(1);
   const [f, setF] = useState({ service: serviceId || null, date: initial.date, time: initial.time, address: geo?.label && !geo.manual ? '' : (geo?.label || ''), desc: '' });
+  const [video, setVideo] = useState(null); const [vidSheet, setVidSheet] = useState(false); const [vidProgress, setVidProgress] = useState(null);
+  const vidPreview = useMemo(() => (video ? URL.createObjectURL(video) : null), [video]);
+  useEffect(() => () => { if (vidPreview) URL.revokeObjectURL(vidPreview); }, [vidPreview]);
   const [photo, setPhoto] = useState(null); const preview = useMemo(() => (photo ? URL.createObjectURL(photo) : null), [photo]);
   const [busy, setBusy] = useState(false); const [locBusy, setLocBusy] = useState(false);
   const [done, setDone] = useState(null); const [err, setErr] = useState('');
@@ -117,7 +121,12 @@ export function BookingFlow({ serviceId, plumber: preset, asap, pop, replace }) 
       const { booking } = await api.createBooking({ service_id: f.service, plumber_id: plumber?.id ?? null, address: f.address.trim(), booking_date: f.date, booking_time: f.time, description: f.desc.trim() });
       let photoFailed = false;
       if (photo) { try { await api.uploadBookingPhoto(booking.id, photo); } catch { photoFailed = true; } }
-      bump('bookings'); bump('convos'); haptic.success(); setDone({ id: booking.id, photoFailed });
+      let videoFailed = false;
+      if (video) {
+        try { setVidProgress(0); const up = await api.uploadVideo(video, setVidProgress); await api.addBookingMedia(booking.id, up.url); }
+        catch { videoFailed = true; } finally { setVidProgress(null); }
+      }
+      bump('bookings'); bump('convos'); haptic.success(); setDone({ id: booking.id, photoFailed, videoFailed });
     } catch (e) { haptic.error(); setErr(e.message); } finally { setBusy(false); }
   };
   const submitRef = useRef(null); submitRef.current = submit;
@@ -128,7 +137,7 @@ export function BookingFlow({ serviceId, plumber: preset, asap, pop, replace }) 
       <div style={{ minHeight: '70vh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', textAlign: 'center', padding: '0 28px' }}>
         <SuccessBurst />
         <motion.h1 initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: .7 }} style={{ fontSize: 28, fontWeight: 800, letterSpacing: '-.04em', marginTop: 34 }}>Request sent!</motion.h1>
-        <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: .9 }} className="sub" style={{ marginTop: 8, maxWidth: 300, fontSize: 15 }}>{plumber ? `${plumber.name} has been notified and will confirm shortly.` : 'We’re finding the best available plumber for you. You’ll be notified when someone accepts.'}{done.photoFailed ? ' (Your photo couldn’t upload — add it from the booking page.)' : ''}</motion.p>
+        <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: .9 }} className="sub" style={{ marginTop: 8, maxWidth: 300, fontSize: 15 }}>{plumber ? `${plumber.name} has been notified and will confirm shortly.` : 'We’re finding the best available plumber for you. You’ll be notified when someone accepts.'}{done.photoFailed ? ' (Your photo couldn’t upload — add it from the booking page.)' : ''}{done.videoFailed ? ' (Your video couldn’t upload — add it again from the booking page.)' : ''}</motion.p>
         <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 1.1 }} style={{ display: 'grid', gap: 10, width: '100%', marginTop: 30 }}>
           <Button onClick={() => { nav.setTab('bookings'); nav.push('BookingDetail', { id: done.id }); }}>Track this booking</Button>
           <Button variant="ghost" onClick={() => nav.setTab('bookings')}>Done</Button>
@@ -198,6 +207,11 @@ export function BookingFlow({ serviceId, plumber: preset, asap, pop, replace }) 
               <input ref={fileRef} type="file" accept="image/*" hidden onChange={(e) => { pick(e.target.files?.[0]); e.target.value = ''; }} />
               {preview ? <div style={{ position: 'relative', marginBottom: 14 }}><img src={preview} alt="" style={{ width: '100%', height: 170, objectFit: 'cover', borderRadius: 20 }} /><button onClick={() => setPhoto(null)} className="icon-btn glass" style={{ position: 'absolute', top: 8, right: 8 }} aria-label="Remove photo"><Icon name="close" size={18} /></button></div>
                 : <Button variant="soft" block icon="camera" onClick={() => fileRef.current.click()}>Add a photo of the problem</Button>}
+              <div style={{ height: 10 }} />
+              {vidPreview ? <div style={{ position: 'relative', marginBottom: 6 }}><video src={`${vidPreview}#t=0.1`} controls playsInline preload="metadata" style={{ width: '100%', maxHeight: 220, borderRadius: 20, background: '#000' }} /><button onClick={() => setVideo(null)} className="icon-btn glass" style={{ position: 'absolute', top: 8, right: 8 }} aria-label="Remove video"><Icon name="close" size={18} /></button><div className="sub" style={{ fontSize: 12.5, marginTop: 4 }}>{(video.size / 1048576).toFixed(1)} MB · uploads when you confirm</div></div>
+                : <Button variant="soft" block icon="eye" onClick={() => setVidSheet(true)}>Add a video (record live or choose)</Button>}
+              {vidProgress != null && <div style={{ marginTop: 8 }}><UploadPill label="Uploading video" progress={vidProgress} /></div>}
+              <MediaSheet open={vidSheet} onClose={() => setVidSheet(false)} photos={false} title="Add a video" onPick={({ file }) => { const bad = videoProblem(file); if (bad) toast(bad, 'error'); else setVideo(file); }} />
               <div className="card" style={{ marginTop: 16 }}>
                 <div className="kv"><i className="ic"><Icon name="wrench" size={18} /></i><div><b>Service</b><span>{svc ? `${svc.icon || ''} ${svc.name}` : ''}</span></div></div>
                 <div className="kv"><i className="ic"><Icon name="calendar" size={18} /></i><div><b>When</b><span>{fmtDate(f.date)} · {fmtTime(f.time)}</span></div></div>

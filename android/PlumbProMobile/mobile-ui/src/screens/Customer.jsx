@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { PendingReviewCard } from './Reviews';
 import { motion } from 'framer-motion';
 import Icon from '../ui/Icon';
 import { Screen, Avatar, Counter, CardSkeleton, Skeleton, Segmented, Empty, Button, StatusPill, stagger, rise, softSpring } from '../ui/kit';
@@ -13,7 +14,7 @@ import { greeting, fmtDate, fmtTime, isActive, STATUS } from '../lib/format';
 
 export const BellButton = () => {
   const nav = useNav(); const { user } = useAuth();
-  const { data } = useData('notifs', api.notifications, { interval: 30000, enabled: !!user });
+  const { data } = useData('notifs', api.notifications, { interval: 60000, enabled: !!user });
   if (!user) return <SignInPill />;
   const n = data?.unread || 0;
   return <button className="icon-btn" aria-label="Notifications" onClick={() => nav.push('Notifications')}><Icon name="bell" size={23} />{n > 0 && <span className="badge">{n > 9 ? '9+' : n}</span>}</button>;
@@ -64,7 +65,7 @@ export function Home() {
   const nav = useNav(); const { geo } = useGeo();
   const [locOpen, setLocOpen] = useState(false);
   const services = useData('services', api.services);
-  const bookings = useData('bookings:my', api.myBookings, { interval: 20000, enabled: !!user });
+  const bookings = useData('bookings:my', api.myBookings, { interval: 30000, enabled: !!user });
   const stats = useData('stats', api.stats);
   const near = useData(nearbyKey(geo, 25), () => api.searchPlumbers(nearbyParams(geo, 25)));
   const active = useMemo(() => (bookings.data?.bookings || []).filter((b) => isActive(b.status)), [bookings.data]);
@@ -77,6 +78,7 @@ export function Home() {
     <>
       <Screen tabbed onRefresh={refresh} headerLeft={<LocationChip onClick={() => setLocOpen(true)} />} right={<BellButton />}>
         <motion.div variants={stagger} initial="hidden" animate="show">
+          <motion.div variants={rise}><PendingReviewCard /></motion.div>
           <motion.div variants={rise} style={{ padding: '10px 18px 4px' }}>
             <div className="sub" style={{ fontWeight: 700 }}>{greeting()}{first ? `, ${first}` : ''}</div>
             <h1 style={{ fontSize: 31, fontWeight: 800, letterSpacing: '-.045em', lineHeight: 1.05, marginTop: 4 }}>What needs fixing today?</h1>
@@ -192,7 +194,7 @@ export function Explore() {
 export function Bookings() {
   const nav = useNav();
   const [seg, setSeg] = useState('active');
-  const { data, loading, reload } = useData('bookings:my', api.myBookings, { interval: 20000 });
+  const { data, loading, reload } = useData('bookings:my', api.myBookings, { interval: 30000 });
   const all = data?.bookings || [];
   const list = all.filter((b) => (seg === 'active' ? isActive(b.status) : !isActive(b.status)));
   return (

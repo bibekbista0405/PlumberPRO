@@ -9,6 +9,8 @@ import { useNav } from '../state/nav';
 import { useData, bump } from '../state/data';
 import { api, assetUrl } from '../lib/api';
 import { prepareImage } from '../lib/img';
+import { ReviewFlow } from './Reviews';
+import { MediaSheet, MediaView, UploadPill, videoProblem } from '../ui/media';
 import { haptic } from '../lib/native';
 import { pushStatus, enablePush, pushAvailable } from '../lib/push';
 import { STATUS, TRACK, fmtDate, fmtTime, timeAgo, isActive } from '../lib/format';
@@ -16,7 +18,7 @@ import { STATUS, TRACK, fmtDate, fmtTime, timeAgo, isActive } from '../lib/forma
 /* ---------- Inbox ---------- */
 export function Inbox() {
   const nav = useNav(); const { user } = useAuth();
-  const { data, loading, reload } = useData('convos', api.conversations, { interval: 10000 });
+  const { data, loading, reload } = useData('convos', api.conversations, { interval: 20000 });
   const list = data?.conversations || [];
   return (
     <Screen tabbed large="Messages" title="Messages" onRefresh={reload} right={<BellButton />}>
@@ -44,7 +46,8 @@ const StatusText = ({ s }) => <span style={{ fontWeight: 700 }}>{(STATUS[s] || {
 /* ---------- Chat ---------- */
 export function Chat({ bookingId, name, service, pop }) {
   const { user } = useAuth(); const nav = useNav(); const toast = useToast();
-  const { data, loading, setData, reload } = useData(`chat:${bookingId}`, () => api.messages(bookingId), { interval: 4000 });
+  const { data, loading, setData, reload } = useData(`chat:${bookingId}`, () => api.messages(bookingId), { interval: 6000 });
+  const [attachOpen, setAttachOpen] = useState(false); const [upload, setUpload] = useState(null);
   const [text, setText] = useState(''); const [sending, setSending] = useState(false);
   const scrollRef = useRef(null); const stick = useRef(true); const taRef = useRef(null);
   const msgs = data?.messages || [];
@@ -70,6 +73,20 @@ export function Chat({ bookingId, name, service, pop }) {
     finally { setSending(false); }
   };
 
+  const sendMedia = async ({ kind, file }) => {
+    if (upload) return;
+    try {
+      let prepared = file;
+      if (kind === 'video') { const bad = videoProblem(file); if (bad) { toast(bad, 'error'); return; } }
+      else prepared = await prepareImage(file);
+      setUpload({ kind, progress: kind === 'video' ? 0 : null });
+      const up = kind === 'video' ? await api.uploadVideo(prepared, (p) => setUpload({ kind, progress: p })) : await api.uploadChatImage(prepared);
+      stick.current = true;
+      await api.sendMessage(bookingId, '', up.url); await reload();
+    } catch (e) { toast(e.message || 'Couldn’t send that. Please try again.', 'error'); }
+    finally { setUpload(null); }
+  };
+
   const rows = useMemo(() => {
     const out = []; let day = '';
     msgs.forEach((m, i) => {
@@ -85,11 +102,14 @@ export function Chat({ bookingId, name, service, pop }) {
     <Screen onBack={pop} scrollRef={scrollRef}
       headerLeft={<button onClick={() => nav.push('BookingDetail', { id: bookingId })} style={{ display: 'flex', alignItems: 'center', gap: 10, flex: 1, minWidth: 0, textAlign: 'left' }}><Avatar name={name} size={38} /><span style={{ minWidth: 0 }}><b style={{ display: 'block', letterSpacing: '-.02em', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{name}</b><span className="sub" style={{ fontSize: 12, display: 'block', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{service}</span></span></button>}
       bottom={
-        <div className="bottom-bar" style={{ alignItems: 'flex-end' }}>
+        <div className="bottom-bar" style={{ alignItems: 'flex-end', flexWrap: 'wrap' }}>
+          {upload && <div style={{ flexBasis: '100%', padding: '0 6px 2px' }}><UploadPill label={upload.kind === 'video' ? 'Sending video' : 'Sending photo'} progress={upload.progress} /></div>}
+          <motion.button whileTap={{ scale: .88 }} onClick={() => setAttachOpen(true)} disabled={!!upload} aria-label="Attach photo or video" style={{ width: 48, height: 48, borderRadius: 24, background: 'var(--surface)', border: '1.5px solid var(--line)', color: 'var(--primary)', display: 'grid', placeItems: 'center', flex: 'none', opacity: upload ? .5 : 1 }}><Icon name="plus" size={22} /></motion.button>
           <textarea ref={taRef} rows={1} value={text} maxLength={1000} placeholder="Message…" onChange={(e) => { setText(e.target.value); grow(e.target); }}
             style={{ flex: 1, resize: 'none', border: '1.5px solid var(--line)', background: 'var(--surface)', borderRadius: 22, padding: '12px 16px', outline: 0, fontSize: 16, maxHeight: 120, lineHeight: 1.3 }} />
           <motion.button whileTap={{ scale: .88 }} onClick={send} disabled={!text.trim()} animate={{ scale: text.trim() ? 1 : .9, opacity: text.trim() ? 1 : .45 }} style={{ width: 48, height: 48, borderRadius: 24, background: 'linear-gradient(135deg,var(--primary),var(--primary2))', color: '#fff', display: 'grid', placeItems: 'center', flex: 'none' }}><Icon name="send" size={21} /></motion.button>
         </div>}>
+      <MediaSheet open={attachOpen} onClose={() => setAttachOpen(false)} onPick={sendMedia} />
       <div style={{ padding: '8px 14px 130px', display: 'flex', flexDirection: 'column' }}>
         {loading && [0, 1, 2].map((i) => <Skeleton key={i} w={i % 2 ? '55%' : '65%'} h={44} r={20} style={{ marginBottom: 10, alignSelf: i % 2 ? 'flex-end' : 'flex-start' }} />)}
         {!loading && !msgs.length && <Empty art={<EmptyArt icon="chat" />} title="Start the conversation" text="Share the access details, gate codes or anything the plumber should know." />}
@@ -97,7 +117,10 @@ export function Chat({ bookingId, name, service, pop }) {
           {rows.map((m) => m.sep ? <div key={m.k} className="sub" style={{ textAlign: 'center', fontWeight: 700, fontSize: 12, margin: '14px 0 8px' }}>{m.label}</div> : (
             <motion.div key={m.id} layout="position" initial={{ opacity: 0, y: 14, scale: .96 }} animate={{ opacity: m.pending ? .6 : 1, y: 0, scale: 1 }} transition={softSpring}
               style={{ alignSelf: m.mine ? 'flex-end' : 'flex-start', maxWidth: '80%', marginTop: m.first ? 8 : 2 }}>
-              <div style={{ padding: '10px 14px', borderRadius: 20, borderBottomRightRadius: m.mine && m.last ? 6 : 20, borderBottomLeftRadius: !m.mine && m.last ? 6 : 20, background: m.mine ? 'linear-gradient(135deg,var(--primary),var(--primary2))' : 'var(--surface)', color: m.mine ? '#fff' : 'var(--text)', boxShadow: m.mine ? 'none' : 'var(--shadow-s)', border: m.mine ? 0 : '1px solid var(--line)', whiteSpace: 'pre-wrap', wordBreak: 'break-word', userSelect: 'text' }}>{m.message}</div>
+              <div style={{ padding: '10px 14px', borderRadius: 20, borderBottomRightRadius: m.mine && m.last ? 6 : 20, borderBottomLeftRadius: !m.mine && m.last ? 6 : 20, background: m.mine ? 'linear-gradient(135deg,var(--primary),var(--primary2))' : 'var(--surface)', color: m.mine ? '#fff' : 'var(--text)', boxShadow: m.mine ? 'none' : 'var(--shadow-s)', border: m.mine ? 0 : '1px solid var(--line)', whiteSpace: 'pre-wrap', wordBreak: 'break-word', userSelect: 'text', ...(m.attachment_url ? { padding: 4, ...(m.message ? {} : { background: 'transparent', border: 0, boxShadow: 'none' }) } : {}) }}>
+                {m.attachment_url && <MediaView url={m.attachment_url} type={m.attachment_type} />}
+                {m.message && <div style={m.attachment_url ? { padding: '8px 10px 4px' } : undefined}>{m.message}</div>}
+              </div>
               {m.last && <div className="sub" style={{ fontSize: 11, margin: '3px 6px 0', textAlign: m.mine ? 'right' : 'left' }}>{new Date(m.created_at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}</div>}
             </motion.div>))}
         </AnimatePresence>
@@ -141,12 +164,17 @@ const NEXT = {
 export function BookingDetail({ id, pop }) {
   const { user } = useAuth(); const nav = useNav(); const toast = useToast();
   const isPlumber = user.role === 'plumber';
-  const { data, loading, error, reload } = useData(`booking:${id}`, () => api.booking(id), { interval: 12000 });
+  const { data, loading, error, reload } = useData(`booking:${id}`, () => api.booking(id), { interval: 20000 });
   const b = data?.booking; const history = data?.history || [];
   const [busy, setBusy] = useState(false);
   const [confirm, setConfirm] = useState(null);
   const [review, setReview] = useState(false);
   const [photoBusy, setPhotoBusy] = useState(false);
+  const rv = useData(`reviews:${id}`, () => api.bookingReviews(id), { enabled: !!data?.booking && ['completed', 'reviewed'].includes(data.booking.status) });
+  const pend = useData('reviews:pending', api.pendingReviews, { enabled: !!data?.booking && ['completed', 'reviewed'].includes(data.booking.status) });
+  const gaveReview = isPlumber ? rv.data?.customer_review : rv.data?.plumber_review;
+  const alreadyRated = !!gaveReview;
+  const [mediaOpen, setMediaOpen] = useState(false); const [mediaUp, setMediaUp] = useState(null);
   const fileRef = useRef(null); const doneFileRef = useRef(null);
   const [doneFile, setDoneFile] = useState(null);
 
@@ -171,7 +199,10 @@ export function BookingDetail({ id, pop }) {
   const other = isPlumber ? { name: b.customer_name, phone: b.customer_phone } : { name: b.plumber_name, phone: b.plumber_phone };
   const canChat = !!b.plumber_id && b.status !== 'expired';
   const canCancel = !isPlumber && CANCEL_OK.includes(b.status);
-  const canReview = !isPlumber && b.status === 'completed';
+  const settled = ['completed', 'reviewed'].includes(b.status);
+  const canReview = settled && !alreadyRated && (isPlumber || b.status === 'completed');
+  const mediaList = data?.media || [];
+  const canAddMedia = isPlumber ? ['in_progress', 'completed', 'reviewed'].includes(b.status) : ['pending', 'assigned', 'confirmed'].includes(b.status);
   const showBar = !!next || canCancel || canReview;
 
   return (
@@ -179,7 +210,7 @@ export function BookingDetail({ id, pop }) {
       <div className="bottom-bar">
         {next?.secondary && <Button variant="danger" onClick={() => setConfirm({ title: next.secondary[1], text: 'Are you sure?', action: () => act(() => api.plumberUpdateBooking(id, next.secondary[0]), 'Updated'), tone: 'danger', label: next.secondary[1] })}>{next.secondary[1]}</Button>}
         {next && <Button block icon={next.primary[2]} busy={busy} onClick={() => (next.primary[0] === 'completed' ? setConfirm({ complete: true }) : act(() => api.plumberUpdateBooking(id, next.primary[0]), 'Status updated'))}>{next.primary[1]}</Button>}
-        {canReview && <Button block icon="star" onClick={() => setReview(true)}>Rate your plumber</Button>}
+        {canReview && <Button block icon="star" onClick={() => setReview(true)}>{isPlumber ? 'Rate this customer' : 'Rate your plumber'}</Button>}
         {canCancel && <Button block variant="danger" onClick={() => setConfirm({ title: 'Cancel this booking?', text: 'The plumber will be notified.', label: 'Yes, cancel booking', tone: 'danger', action: () => act(() => api.cancelBooking(id), 'Booking cancelled') })}>Cancel booking</Button>}
       </div>) : undefined}>
       <div style={{ padding: '0 18px' }}>
@@ -218,6 +249,18 @@ export function BookingDetail({ id, pop }) {
           </div>
         </div>}
 
+        {(mediaList.length > 0 || canAddMedia) && <div className="card" style={{ padding: 14, marginBottom: 14 }}>
+          <b style={{ letterSpacing: '-.02em' }}>Photos & videos</b>
+          {mediaList.length > 0 && <div style={{ display: 'grid', gap: 10, marginTop: 10 }}>{mediaList.map((m) => <MediaView key={m.id || m.url} url={m.url} type={m.kind} width="100%" />)}</div>}
+          {mediaUp && <div style={{ marginTop: 10 }}><UploadPill label="Uploading" progress={mediaUp.progress} /></div>}
+          {canAddMedia && <div style={{ marginTop: 10 }}><Button variant="soft" icon="camera" disabled={!!mediaUp} onClick={() => setMediaOpen(true)}>Add photo or video</Button></div>}
+        </div>}
+        {settled && <div className="card" style={{ padding: 14, marginBottom: 14 }}>
+          <b style={{ letterSpacing: '-.02em' }}>Reviews</b>
+          {[['plumber_review', 'Customer’s review of the plumber'], ['customer_review', 'Plumber’s review of the customer']].map(([k, label]) => { const r = rv.data?.[k]; return (
+            <div key={k} style={{ marginTop: 10 }}><div className="sub" style={{ fontSize: 12, fontWeight: 700 }}>{label}</div>{r ? <><Stars value={r.rating} size={16} />{r.comment && <div style={{ fontSize: 14, marginTop: 2 }}>{r.comment}</div>}</> : <div className="sub" style={{ fontSize: 13.5 }}>Not reviewed yet</div>}</div>); })}
+        </div>}
+
         {history.length > 0 && <div className="card" style={{ padding: '16px 16px 6px', marginBottom: 14 }}>
           <b style={{ letterSpacing: '-.02em' }}>Activity</b>
           <div style={{ marginTop: 12 }}>
@@ -241,7 +284,15 @@ export function BookingDetail({ id, pop }) {
         <div style={{ height: 10 }} />
         <Button block busy={busy} icon="check" onClick={() => act(async () => { await api.plumberUpdateBooking(id, 'completed'); if (doneFile) { try { await api.uploadCompletionPhoto(id, await prepareImage(doneFile)); } catch (e) { toast(`Job completed, but the photo failed: ${e.message}`, 'error'); } } setDoneFile(null); }, 'Job completed')}>Complete job</Button>
       </Sheet>
-      <ReviewSheet open={review} onClose={() => setReview(false)} booking={b} onDone={refreshAll} />
+      <MediaSheet open={mediaOpen} onClose={() => setMediaOpen(false)} onPick={async ({ kind, file }) => {
+        try {
+          if (kind === 'video') { const bad = videoProblem(file); if (bad) { toast(bad, 'error'); return; } }
+          setMediaUp({ progress: kind === 'video' ? 0 : null });
+          const up = kind === 'video' ? await api.uploadVideo(file, (p) => setMediaUp({ progress: p })) : await api.uploadChatImage(await prepareImage(file));
+          await api.addBookingMedia(id, up.url); toast('Added', 'success'); await refreshAll();
+        } catch (e) { toast(e.message, 'error'); } finally { setMediaUp(null); }
+      }} />
+      <ReviewFlow open={review} onClose={() => { setReview(false); refreshAll(); }} booking={b} role={user.role} skipFirst={alreadyRated} askPlatform={!(pend.data?.platform_feedback_done)} onDone={() => { bump('reviews'); bump('booking'); bump('bookings'); }} />
     </Screen>
   );
 }
@@ -262,25 +313,6 @@ function Tracker({ step }) {
         })}
       </div>
     </div>
-  );
-}
-
-function ReviewSheet({ open, onClose, booking, onDone }) {
-  const toast = useToast();
-  const [rating, setRating] = useState(5); const [comment, setComment] = useState(''); const [busy, setBusy] = useState(false);
-  const submit = async () => {
-    setBusy(true);
-    try { await api.createReview({ booking_id: booking.id, rating, comment }); haptic.success(); toast('Thanks for your review!', 'success'); onClose(); onDone(); }
-    catch (e) { toast(e.message, 'error'); } finally { setBusy(false); }
-  };
-  return (
-    <Sheet open={open} onClose={onClose} title={`How was ${booking?.plumber_name || 'your plumber'}?`}>
-      <div style={{ display: 'flex', justifyContent: 'center', gap: 6, margin: '10px 0 16px' }}>
-        {[1, 2, 3, 4, 5].map((n) => <motion.button key={n} whileTap={{ scale: .8 }} animate={{ scale: n <= rating ? 1.08 : 1 }} onClick={() => { haptic.select(); setRating(n); }} aria-label={`${n} stars`}><Icon name="star" size={44} style={{ color: n <= rating ? 'var(--accent)' : 'var(--line)' }} /></motion.button>)}
-      </div>
-      <Field label="Share a few words (optional)" multiline value={comment} onChange={setComment} maxLength={500} />
-      <Button block busy={busy} onClick={submit}>Submit review</Button>
-    </Sheet>
   );
 }
 
@@ -352,7 +384,7 @@ export function ProfileTab() {
           {!isPlumber && photo && <Button variant="ghost" onClick={removePhoto}>Remove photo</Button>}
         </div>
       </Sheet>
-      <Sheet open={about} onClose={() => setAbout(false)} title="PlumbPro"><p className="sub" style={{ lineHeight: 1.55, marginBottom: 12 }}>Find verified plumbers near you, book a visit, chat and follow the job until it’s done.</p><p className="sub">App version 1.0.0 · UI build {typeof __BUILD__ !== 'undefined' ? __BUILD__ : 'dev'}</p></Sheet>
+      <Sheet open={about} onClose={() => setAbout(false)} title="PlumbPro"><p className="sub" style={{ lineHeight: 1.55, marginBottom: 12 }}>Find verified plumbers near you, book a visit, chat and follow the job until it’s done.</p><p className="sub">App version 1.2.0 · UI build {typeof __BUILD__ !== 'undefined' ? __BUILD__ : 'dev'}</p></Sheet>
     </Screen>
   );
 }
