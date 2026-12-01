@@ -15,8 +15,11 @@ import { PlumberDetail, BookingFlow } from './Detail';
 import { PlumberHome, PlumberJobs, EditProfile } from './PlumberApp';
 import Auth from './Auth';
 import { ReviewFlow } from './Reviews';
+<<<<<<< HEAD
 import { alertUser, installAudioUnlock, localPermission, wireLocalTaps, playChime } from '../lib/alerts';
 import { pushStatus } from '../lib/push';
+=======
+>>>>>>> 0a06eefb27ca125543ced3c04b77f992ad4d6c19
 import { GateProvider, LockedPanel, GuestProfile } from '../ui/guest';
 
 const TABS = {
@@ -52,6 +55,7 @@ function StackLayer({ item, index, top, count, onPop }) {
   );
 }
 
+<<<<<<< HEAD
 // Watches for new notifications while the app is open: chime + vibration + a tappable banner, and a system
 // notification when the app is in the background. (Firebase push covers a fully closed app.)
 function AlertsWatcher({ user }) {
@@ -97,6 +101,8 @@ function AlertsWatcher({ user }) {
     </AnimatePresence>);
 }
 
+=======
+>>>>>>> 0a06eefb27ca125543ced3c04b77f992ad4d6c19
 // Asks once per finished booking (per device) for a rating, shortly after the app is opened or a booking completes.
 function ReviewPrompt({ user }) {
   const nav = useNav();
@@ -176,7 +182,10 @@ export default function Shell({ openAuth }) {
       </AnimatePresence>
     </div>
     {user && <ReviewPrompt user={user} />}
+<<<<<<< HEAD
     {user && <AlertsWatcher user={user} />}
+=======
+>>>>>>> 0a06eefb27ca125543ced3c04b77f992ad4d6c19
     </GateProvider>
   );
 }

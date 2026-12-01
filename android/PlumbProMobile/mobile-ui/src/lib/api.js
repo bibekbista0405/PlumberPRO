@@ -119,6 +119,7 @@ export const api = {
   sendMessage: (bookingId, message, attachment_url) => request(`messages/${bookingId}`, { method: 'POST', body: { message, ...(attachment_url ? { attachment_url } : {}) } }),
   uploadChatImage: (file) => { const f = new FormData(); f.append('photo', file); return request('media/image', { method: 'POST', form: f }); },
   // Videos go up in 3 MB pieces (the host limits one request to ~4.5 MB); each piece is retried on its own.
+<<<<<<< HEAD
   uploadChatImageRaw: (file) => request('media/image', { method: 'PUT', raw: file }),
   // Booking photo with two independent transports: multipart first, then raw bytes + booking media.
   uploadBookingPhotoSafe: async (id, file) => {
@@ -130,6 +131,8 @@ export const api = {
       return { photo_url: up.url };
     }
   },
+=======
+>>>>>>> 0a06eefb27ca125543ced3c04b77f992ad4d6c19
   uploadVideo: async (file, onProgress) => {
     const init = await request('media/video/init', { method: 'POST', body: { size: file.size } });
     for (let i = 0; i < init.total_chunks; i += 1) {

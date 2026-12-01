@@ -10,7 +10,10 @@ import { useData, bump } from '../state/data';
 import { api } from '../lib/api';
 import { nearbyParams } from './Customer';
 import { prepareImage } from '../lib/img';
+<<<<<<< HEAD
 import { enqueue, isOfflineError } from '../lib/outbox';
+=======
+>>>>>>> 0a06eefb27ca125543ced3c04b77f992ad4d6c19
 import { MediaSheet, UploadPill, videoProblem } from '../ui/media';
 import { haptic, getBestPosition, reverseGeocode } from '../lib/native';
 import { fmtTime, toISODate, fmtDate, timeAgo } from '../lib/format';
@@ -120,6 +123,7 @@ export function BookingFlow({ serviceId, plumber: preset, asap, pop, replace }) 
     setBusy(true); setErr('');
     try {
       const { booking } = await api.createBooking({ service_id: f.service, plumber_id: plumber?.id ?? null, address: f.address.trim(), booking_date: f.date, booking_time: f.time, description: f.desc.trim() });
+<<<<<<< HEAD
       const failed = {};
       const attach = async (kind, file) => {
         try {
@@ -148,6 +152,18 @@ export function BookingFlow({ serviceId, plumber: preset, asap, pop, replace }) 
     }
     bump('booking'); setDone((d) => ({ ...d, failed: next })); setRetrying(false);
   };
+=======
+      let photoFailed = false;
+      if (photo) { try { await api.uploadBookingPhoto(booking.id, photo); } catch { photoFailed = true; } }
+      let videoFailed = false;
+      if (video) {
+        try { setVidProgress(0); const up = await api.uploadVideo(video, setVidProgress); await api.addBookingMedia(booking.id, up.url); }
+        catch { videoFailed = true; } finally { setVidProgress(null); }
+      }
+      bump('bookings'); bump('convos'); haptic.success(); setDone({ id: booking.id, photoFailed, videoFailed });
+    } catch (e) { haptic.error(); setErr(e.message); } finally { setBusy(false); }
+  };
+>>>>>>> 0a06eefb27ca125543ced3c04b77f992ad4d6c19
   const submitRef = useRef(null); submitRef.current = submit;
   useEffect(() => { if (pending.current && user) { pending.current = false; if (user.role === 'customer') submitRef.current(); } }, [user]);
 
@@ -156,11 +172,15 @@ export function BookingFlow({ serviceId, plumber: preset, asap, pop, replace }) 
       <div style={{ minHeight: '70vh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', textAlign: 'center', padding: '0 28px' }}>
         <SuccessBurst />
         <motion.h1 initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: .7 }} style={{ fontSize: 28, fontWeight: 800, letterSpacing: '-.04em', marginTop: 34 }}>Request sent!</motion.h1>
+<<<<<<< HEAD
         <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: .9 }} className="sub" style={{ marginTop: 8, maxWidth: 300, fontSize: 15 }}>{plumber ? `${plumber.name} has been notified and will confirm shortly.` : 'We’re finding the best available plumber for you. You’ll be notified when someone accepts.'}</motion.p>
         {(done.failed.photo || done.failed.video) && <div className="card" style={{ marginTop: 16, padding: 14, textAlign: 'left', width: '100%', borderColor: 'var(--accent)' }}>
           {['photo', 'video'].filter((k) => done.failed[k]).map((k) => <p key={k} style={{ fontSize: 14, margin: '0 0 6px' }}>{done.failed[k].queued ? `Your ${k} is saved and will upload when you’re back online.` : `Your ${k} didn’t upload: ${done.failed[k].message}`}</p>)}
           {['photo', 'video'].some((k) => done.failed[k]?.message) && <Button variant="soft" busy={retrying} onClick={retryUploads}>Retry upload</Button>}
         </div>}
+=======
+        <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: .9 }} className="sub" style={{ marginTop: 8, maxWidth: 300, fontSize: 15 }}>{plumber ? `${plumber.name} has been notified and will confirm shortly.` : 'We’re finding the best available plumber for you. You’ll be notified when someone accepts.'}{done.photoFailed ? ' (Your photo couldn’t upload — add it from the booking page.)' : ''}{done.videoFailed ? ' (Your video couldn’t upload — add it again from the booking page.)' : ''}</motion.p>
+>>>>>>> 0a06eefb27ca125543ced3c04b77f992ad4d6c19
         <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 1.1 }} style={{ display: 'grid', gap: 10, width: '100%', marginTop: 30 }}>
           <Button onClick={() => { nav.setTab('bookings'); nav.push('BookingDetail', { id: done.id }); }}>Track this booking</Button>
           <Button variant="ghost" onClick={() => nav.setTab('bookings')}>Done</Button>

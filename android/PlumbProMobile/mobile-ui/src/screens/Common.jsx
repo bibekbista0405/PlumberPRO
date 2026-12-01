@@ -10,7 +10,10 @@ import { useData, bump } from '../state/data';
 import { api, assetUrl } from '../lib/api';
 import { prepareImage } from '../lib/img';
 import { ReviewFlow } from './Reviews';
+<<<<<<< HEAD
 import { enqueue, isOfflineError, queuedFor } from '../lib/outbox';
+=======
+>>>>>>> 0a06eefb27ca125543ced3c04b77f992ad4d6c19
 import { MediaSheet, MediaView, UploadPill, videoProblem } from '../ui/media';
 import { haptic } from '../lib/native';
 import { soundEnabled, setSoundEnabled, playChime } from '../lib/alerts';
@@ -83,19 +86,30 @@ export function Chat({ bookingId, name, service, pop }) {
 
   const sendMedia = async ({ kind, file }) => {
     if (upload) return;
+<<<<<<< HEAD
     let prepared0 = null;
     try {
       let prepared = file;
       if (kind === 'video') { const bad = videoProblem(file); if (bad) { toast(bad, 'error'); return; } }
       else { prepared = await prepareImage(file); prepared0 = prepared; }
+=======
+    try {
+      let prepared = file;
+      if (kind === 'video') { const bad = videoProblem(file); if (bad) { toast(bad, 'error'); return; } }
+      else prepared = await prepareImage(file);
+>>>>>>> 0a06eefb27ca125543ced3c04b77f992ad4d6c19
       setUpload({ kind, progress: kind === 'video' ? 0 : null });
       const up = kind === 'video' ? await api.uploadVideo(prepared, (p) => setUpload({ kind, progress: p })) : await api.uploadChatImage(prepared);
       stick.current = true;
       await api.sendMessage(bookingId, '', up.url); await reload();
+<<<<<<< HEAD
     } catch (e) {
       if (isOfflineError(e)) { await enqueue({ type: 'chatMedia', bookingId, kind, file: prepared0 || file }, user.id); toast('You’re offline. It will send when you’re back.'); }
       else toast(e.message || 'Couldn’t send that. Please try again.', 'error');
     }
+=======
+    } catch (e) { toast(e.message || 'Couldn’t send that. Please try again.', 'error'); }
+>>>>>>> 0a06eefb27ca125543ced3c04b77f992ad4d6c19
     finally { setUpload(null); }
   };
 
@@ -335,7 +349,11 @@ export function ProfileTab() {
   const prof = useData(isPlumber ? 'myprofile' : null, api.myProfile, { enabled: isPlumber });
   const [out, setOut] = useState(false); const [about, setAbout] = useState(false); const [busy, setBusy] = useState(false);
   const fileRef = useRef(null); const camRef = useRef(null); const [photoSheet, setPhotoSheet] = useState(false);
+<<<<<<< HEAD
   const [push, setPush] = useState('unavailable'); const [snd, setSnd] = useState(soundEnabled());
+=======
+  const [push, setPush] = useState('unavailable');
+>>>>>>> 0a06eefb27ca125543ced3c04b77f992ad4d6c19
   useEffect(() => { pushStatus().then(setPush); }, []);
   const photo = isPlumber ? prof.data?.profile?.photo_url : user.photo_url;
   const changePhoto = async (file) => {

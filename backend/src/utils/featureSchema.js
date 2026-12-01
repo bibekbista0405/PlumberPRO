@@ -7,11 +7,14 @@ const once = (cache, fn) => { if (!cache.p) cache.p = fn().catch((e) => { cache.
 const c1 = {}; const c2 = {}; const c3 = {};
 
 const ensureChatMedia = () => once(c1, async () => {
+<<<<<<< HEAD
   await pool.query(`CREATE TABLE IF NOT EXISTS booking_messages (
     id SERIAL PRIMARY KEY, booking_id INTEGER NOT NULL REFERENCES bookings(id) ON DELETE CASCADE,
     sender_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, message TEXT NOT NULL DEFAULT '',
     is_read SMALLINT NOT NULL DEFAULT 0, created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP)`);
   await pool.query("CREATE INDEX IF NOT EXISTS idx_message_booking ON booking_messages (booking_id, created_at)");
+=======
+>>>>>>> 0a06eefb27ca125543ced3c04b77f992ad4d6c19
   await pool.query("ALTER TABLE booking_messages ADD COLUMN IF NOT EXISTS attachment_url VARCHAR(255) DEFAULT NULL");
   await pool.query("ALTER TABLE booking_messages ADD COLUMN IF NOT EXISTS attachment_type VARCHAR(10) DEFAULT NULL");
 });
