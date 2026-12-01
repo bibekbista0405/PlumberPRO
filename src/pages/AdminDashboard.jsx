@@ -159,10 +159,7 @@ function AdminDashboard() {
       if (ok('reports')) setReports(ok('reports').reports || []);
       if (ok('analytics')) setAnalyticsData(ok('analytics'));
       if (ok('feedback')) setFeedback(ok('feedback').feedback || []);
-<<<<<<< HEAD
       if (settled.some((r) => r.status === 'fulfilled')) hasLoaded.current = true;
-=======
->>>>>>> 0a06eefb27ca125543ced3c04b77f992ad4d6c19
       const failed = settled.filter((r) => r.status === 'rejected');
       if (failed.length && !opts.silent) {
         setError(failed.length === names.length

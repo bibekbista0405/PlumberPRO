@@ -1,10 +1,6 @@
 {
   "name": "plumbpro-mobile",
-<<<<<<< HEAD
   "version": "1.3.0",
-=======
-  "version": "1.2.0",
->>>>>>> 0a06eefb27ca125543ced3c04b77f992ad4d6c19
   "private": true,
   "description": "PlumbPro Android app (Capacitor shell around the PlumbPro web app)",
   "scripts": {

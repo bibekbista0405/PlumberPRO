@@ -21,7 +21,6 @@ router.get('/:token', async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
-<<<<<<< HEAD
 // Same as POST /image but the picture is sent as raw bytes (no multipart), a second transport the app falls back to.
 router.put('/image', authenticate, limiter, express.raw({ type: '*/*', limit: '4mb' }), async (req, res, next) => {
   try {
@@ -30,8 +29,6 @@ router.put('/image', authenticate, limiter, express.raw({ type: '*/*', limit: '4
   } catch (err) { next(err); }
 });
 
-=======
->>>>>>> 0a06eefb27ca125543ced3c04b77f992ad4d6c19
 router.post('/image', authenticate, limiter, photoUpload.single('photo'), async (req, res, next) => {
   try {
     if (!req.file) return res.status(400).json({ message: 'No image was uploaded.' });

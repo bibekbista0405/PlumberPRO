@@ -7,11 +7,8 @@ import { useNav } from '../state/nav';
 import { useData } from '../state/data';
 import { api } from '../lib/api';
 import { haptic } from '../lib/native';
-<<<<<<< HEAD
 import { enqueue, isOfflineError } from '../lib/outbox';
 import { useAuth } from '../state/app';
-=======
->>>>>>> 0a06eefb27ca125543ced3c04b77f992ad4d6c19
 
 const TAGS = {
   plumber: { good: ['On time', 'Professional', 'Clean work', 'Fair price', 'Explained clearly'], bad: ['Late', 'Messy', 'Unclear pricing', 'Rude', 'Incomplete work'] },
@@ -43,11 +40,7 @@ const compose = (tags, comment) => [tags.length ? `[${tags.join(', ')}]` : '', c
  * role = the reviewer's role. `skipFirst` jumps straight to the platform step when the booking was already rated.
  */
 export function ReviewFlow({ open, onClose, booking, role, onDone, skipFirst = false, askPlatform = true }) {
-<<<<<<< HEAD
   const toast = useToast(); const { user: me } = useAuth();
-=======
-  const toast = useToast();
->>>>>>> 0a06eefb27ca125543ced3c04b77f992ad4d6c19
   const isCustomer = role !== 'plumber';
   const otherName = (isCustomer ? booking?.plumber_name : booking?.customer_name) || (isCustomer ? 'your plumber' : 'the customer');
   const [step, setStep] = useState(0);
@@ -62,28 +55,19 @@ export function ReviewFlow({ open, onClose, booking, role, onDone, skipFirst = f
     setBusy(true); setErr('');
     try {
       const body = { booking_id: booking.id, rating: r1, comment: compose(t1, c1) };
-<<<<<<< HEAD
       try { await (isCustomer ? api.createReview(body) : api.createCustomerReview(body)); }
       catch (e) { if (!isOfflineError(e)) throw e; await enqueue({ type: 'review', role: isCustomer ? 'customer' : 'plumber', body }, me?.id); toast('Saved. It will be sent when you’re back online.'); }
-=======
-      await (isCustomer ? api.createReview(body) : api.createCustomerReview(body));
->>>>>>> 0a06eefb27ca125543ced3c04b77f992ad4d6c19
       haptic.success(); onDone?.(); finishStep(1);
     } catch (e) { setErr(e.message); } finally { setBusy(false); }
   };
   const submitPlatform = async () => {
     setBusy(true); setErr('');
-<<<<<<< HEAD
     const body = { rating: r2, comment: compose(t2, c2) };
     try {
       try { await api.submitFeedback(body); }
       catch (e) { if (!isOfflineError(e)) throw e; await enqueue({ type: 'feedback', body }, me?.id); }
       haptic.success(); finishStep(2);
     } catch (e) { setErr(e.message); } finally { setBusy(false); }
-=======
-    try { await api.submitFeedback({ rating: r2, comment: compose(t2, c2) }); haptic.success(); finishStep(2); }
-    catch (e) { setErr(e.message); } finally { setBusy(false); }
->>>>>>> 0a06eefb27ca125543ced3c04b77f992ad4d6c19
   };
 
   const title = step === 0 ? (isCustomer ? `How was ${otherName}?` : `How was ${otherName}?`) : step === 1 ? 'How is PlumbPro?' : 'Thank you!';

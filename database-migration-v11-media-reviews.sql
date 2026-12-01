@@ -1,6 +1,5 @@
 -- PlumbPro v11: chat attachments, booking videos, plumber -> customer reviews, chunked video storage.
 -- The backend creates all of this automatically on first use; running it by hand is optional.
-<<<<<<< HEAD
 -- Chat table first: some databases never had it (it was only in the MySQL v6 migration).
 CREATE TABLE IF NOT EXISTS booking_messages (
   id SERIAL PRIMARY KEY,
@@ -11,8 +10,6 @@ CREATE TABLE IF NOT EXISTS booking_messages (
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE INDEX IF NOT EXISTS idx_message_booking ON booking_messages (booking_id, created_at);
-=======
->>>>>>> 0a06eefb27ca125543ced3c04b77f992ad4d6c19
 ALTER TABLE booking_messages ADD COLUMN IF NOT EXISTS attachment_url VARCHAR(255) DEFAULT NULL;
 ALTER TABLE booking_messages ADD COLUMN IF NOT EXISTS attachment_type VARCHAR(10) DEFAULT NULL;
 CREATE TABLE IF NOT EXISTS booking_media (
