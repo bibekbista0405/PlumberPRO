@@ -1,3 +1,4 @@
+
 .about-page{background:var(--bg);min-height:70vh;overflow:hidden}
 
 /* shared buttons */
@@ -81,19 +82,123 @@
 .ab-team-head p{color:var(--muted);line-height:1.7;margin:0}
 .ab-team-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:26px;perspective:1200px}
 .ab-dev{--rx:0deg;--ry:0deg;--gx:50%;--gy:50%}
+
 .ab-dev-inner{position:relative;height:100%;padding:36px 30px 32px;text-align:center;border-radius:30px;border:1px solid var(--border);background:linear-gradient(160deg,var(--surface),color-mix(in srgb,var(--primary) 6%,var(--surface)));box-shadow:0 22px 55px rgba(8,35,30,.08);overflow:hidden;transform:rotateX(var(--rx)) rotateY(var(--ry));transform-style:preserve-3d;transition:transform .25s ease-out,box-shadow .3s ease,border-color .3s ease;opacity:0;translate:0 34px}
 .is-visible .ab-dev-inner{opacity:1;translate:0 0;transition:opacity .9s ease var(--d),translate .9s cubic-bezier(.2,.8,.2,1) var(--d),transform .25s ease-out,box-shadow .3s ease,border-color .3s ease}
 .ab-dev:hover .ab-dev-inner{box-shadow:0 34px 70px rgba(8,35,30,.16);border-color:color-mix(in srgb,var(--primary) 50%,var(--border))}
 .ab-dev-glare{position:absolute;inset:0;pointer-events:none;background:radial-gradient(260px circle at var(--gx) var(--gy),color-mix(in srgb,var(--primary) 18%,transparent),transparent 65%);opacity:0;transition:opacity .3s ease}
 .ab-dev:hover .ab-dev-glare{opacity:1}
-.ab-dev-avatar{position:relative;width:118px;height:118px;margin:0 auto 22px;display:grid;place-items:center;transform:translateZ(40px)}
-.ab-dev-avatar b{position:relative;z-index:1;width:84px;height:84px;border-radius:50%;display:grid;place-items:center;font-family:var(--font-display);font-size:1.9rem;font-weight:800;letter-spacing:-.04em;color:#fff;background:linear-gradient(135deg,var(--primary),var(--accent));box-shadow:0 16px 34px color-mix(in srgb,var(--primary) 35%,transparent)}
-.ab-ring{position:absolute;inset:0;border-radius:50%;border:1.5px dashed color-mix(in srgb,var(--primary) 45%,transparent);animation:abSpin 14s linear infinite}
-.ab-ring-2{inset:-12px;border-style:solid;border-color:color-mix(in srgb,var(--accent) 35%,transparent);animation-direction:reverse;animation-duration:22s}
-.ab-sat{position:absolute;left:50%;top:50%;width:10px;height:10px;margin:-5px;border-radius:50%;background:var(--accent);box-shadow:0 0 12px var(--accent)}
+
+/* DEVELOPER AVATAR */
+.ab-dev-avatar{
+  position:relative;
+  width:118px;
+  height:118px;
+  aspect-ratio:1 / 1;
+  margin:0 auto 22px;
+  display:grid;
+  place-items:center;
+  flex-shrink:0;
+  transform:translateZ(40px);
+  isolation:isolate;
+}
+
+/* Developer initials */
+.ab-dev-avatar b{
+  position:relative;
+  z-index:2;
+  width:84px;
+  height:84px;
+  aspect-ratio:1 / 1;
+  border-radius:50%;
+  display:grid;
+  place-items:center;
+  font-family:var(--font-display);
+  font-size:1.9rem;
+  font-weight:800;
+  letter-spacing:-.04em;
+  color:#fff;
+  background:linear-gradient(135deg,var(--primary),var(--accent));
+  box-shadow:0 16px 34px color-mix(in srgb,var(--primary) 35%,transparent);
+}
+
+/* Animated rings behind photo */
+.ab-ring{
+  position:absolute;
+  inset:0;
+  z-index:1;
+  border-radius:50%;
+  border:1.5px dashed color-mix(in srgb,var(--primary) 45%,transparent);
+  animation:abSpin 14s linear infinite;
+  pointer-events:none;
+}
+
+.ab-ring-2{
+  inset:-12px;
+  border-style:solid;
+  border-color:color-mix(in srgb,var(--accent) 35%,transparent);
+  animation-direction:reverse;
+  animation-duration:22s;
+}
+
+/* Orbiting dots */
+.ab-sat{
+  position:absolute;
+  left:50%;
+  top:50%;
+  z-index:3;
+  width:10px;
+  height:10px;
+  margin:-5px;
+  border-radius:50%;
+  background:var(--accent);
+  box-shadow:0 0 12px var(--accent);
+  pointer-events:none;
+}
+
 .ab-sat-1{animation:abSat 6s linear infinite}
-.ab-sat-2{width:7px;height:7px;margin:-3.5px;background:var(--primary);box-shadow:0 0 10px var(--primary);animation:abSat 9s linear infinite reverse}
-@keyframes abSat{from{transform:rotate(0) translateX(62px)}to{transform:rotate(360deg) translateX(62px)}}
+.ab-sat-2{
+  width:7px;
+  height:7px;
+  margin:-3.5px;
+  background:var(--primary);
+  box-shadow:0 0 10px var(--primary);
+  animation:abSat 9s linear infinite reverse;
+}
+
+@keyframes abSat{
+  from{transform:rotate(0) translateX(62px)}
+  to{transform:rotate(360deg) translateX(62px)}
+}
+
+/* PERFECT CIRCULAR PHOTO */
+.ab-dev-photo{
+  position:absolute !important;
+  top:50% !important;
+  left:50% !important;
+  transform:translate(-50%,-50%) !important;
+
+  width:84px !important;
+  height:84px !important;
+  min-width:84px !important;
+  max-width:84px !important;
+  min-height:84px !important;
+  max-height:84px !important;
+
+  aspect-ratio:1 / 1 !important;
+  object-fit:cover !important;
+  object-position:center !important;
+
+  display:block !important;
+  flex-shrink:0;
+  border-radius:50% !important;
+  overflow:hidden;
+
+  z-index:2;
+  border:2px solid var(--surface);
+  box-shadow:0 12px 28px rgba(8,35,30,.15);
+}
+
 .ab-dev h3{margin:0 0 8px;font-size:1.55rem;letter-spacing:-.04em;transform:translateZ(30px)}
 .ab-dev-role{display:inline-block;padding:5px 12px;border-radius:999px;font-size:.7rem;font-weight:800;letter-spacing:.07em;text-transform:uppercase;color:var(--primary);background:color-mix(in srgb,var(--primary) 10%,transparent);position:relative;overflow:hidden;transform:translateZ(24px)}
 .ab-dev-role::after{content:"";position:absolute;top:0;bottom:0;left:-60%;width:40%;background:linear-gradient(100deg,transparent,rgba(255,255,255,.55),transparent);transform:skewX(-20deg);animation:abShine 3.6s ease-in-out infinite}
@@ -119,10 +224,13 @@
   .ab-diagram{width:min(100%,360px)}
   .ab-node{font-size:.68rem;padding:7px 11px}
   .ab-pillars{grid-template-columns:1fr;padding:10px 18px 56px}
-  .ab-approach{padding:10px 18px 64px}.ab-approach-cols{grid-template-columns:1fr}
-  .ab-team{padding:0 18px 64px}.ab-team-grid{grid-template-columns:1fr}
+  .ab-approach{padding:10px 18px 64px}
+  .ab-approach-cols{grid-template-columns:1fr}
+  .ab-team{padding:0 18px 64px}
+  .ab-team-grid{grid-template-columns:1fr}
   .ab-cta{margin:0 18px 64px;padding:40px 20px}
 }
+
 @media(prefers-reduced-motion:reduce){
   .ab-rise,.ab-word>span,.ab-hl::after{animation:none!important;opacity:1;transform:none}
   .ab-hl::after{transform:scaleX(1)}
