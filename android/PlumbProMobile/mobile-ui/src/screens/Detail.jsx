@@ -4,10 +4,14 @@ import Icon from '../ui/Icon';
 import { Screen, Avatar, Button, Stars, Counter, Field, Skeleton, Empty, stagger, rise, softSpring } from '../ui/kit';
 import { Bubbles, EmptyArt, SuccessBurst } from '../ui/art';
 import { useAuth, useGeo, useToast } from '../state/app';
+import { useGate } from '../ui/guest';
 import { useNav, useBackHandler } from '../state/nav';
 import { useData, bump } from '../state/data';
 import { api } from '../lib/api';
+import { nearbyParams } from './Customer';
 import { prepareImage } from '../lib/img';
+import { enqueue, isOfflineError } from '../lib/outbox';
+import { MediaSheet, UploadPill, videoProblem } from '../ui/media';
 import { haptic, getBestPosition, reverseGeocode } from '../lib/native';
 import { fmtTime, toISODate, fmtDate, timeAgo } from '../lib/format';
 
@@ -15,7 +19,7 @@ export function PlumberDetail({ id, pop }) {
   const { user } = useAuth(); const nav = useNav();
   const { data, loading, error } = useData(`plumber:${id}`, () => api.plumber(id));
   const p = data?.profile; const reviews = data?.reviews || [];
-  const canBook = user?.role === 'customer';
+  const canBook = !user || user.role === 'customer';
   if (loading && !p) return <Screen onBack={pop} over><div style={{ height: 300, background: 'linear-gradient(165deg,#0a3f37,#13897a)' }} /><div style={{ padding: 18 }}><Skeleton h={80} r={22} /></div></Screen>;
   if (!p) return <Screen onBack={pop} large="Plumber"><Empty art={<EmptyArt icon="alert" />} title="Profile unavailable" text={error?.message || 'This plumber is not available right now.'} /></Screen>;
   return (
@@ -64,10 +68,15 @@ export function PlumberDetail({ id, pop }) {
 
 /* ---------- Booking wizard ---------- */
 const slots = (() => { const out = []; for (let h = 7; h <= 20; h++) { out.push(`${String(h).padStart(2, '0')}:00`); if (h < 20) out.push(`${String(h).padStart(2, '0')}:30`); } return out; })();
-const STEPS = ['What’s the problem?', 'When should we come?', 'Where are you?', 'Final details'];
+const STEPS = ['What’s the problem?', 'When should we come?', 'Where are you?', 'Who should come?', 'Final details'];
+const LAST = STEPS.length - 1;
 
-export function BookingFlow({ serviceId, plumber, asap, pop, replace }) {
-  const { settings } = useAuth(); const nav = useNav(); const toast = useToast(); const { geo } = useGeo();
+export function BookingFlow({ serviceId, plumber: preset, asap, pop, replace }) {
+  const { settings, user } = useAuth(); const nav = useNav(); const toast = useToast(); const { geo } = useGeo();
+  const gate = useGate(); const pending = useRef(false);
+  const [plumber, setPlumber] = useState(preset || null);
+  const nearby = useData(`pick:${geo?.lat ?? ''}|${geo?.lng ?? ''}`, () => api.searchPlumbers(nearbyParams(geo, 25)), { enabled: true });
+  const choices = (nearby.data?.plumbers || []).slice(0, 8);
   const services = useData('services', api.services);
   const days = useMemo(() => Array.from({ length: 14 }, (_, i) => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() + i); return d; }), []);
   const initial = useMemo(() => {
@@ -79,6 +88,9 @@ export function BookingFlow({ serviceId, plumber, asap, pop, replace }) {
   }, [asap, days]);
   const [step, setStep] = useState(0); const [dir, setDir] = useState(1);
   const [f, setF] = useState({ service: serviceId || null, date: initial.date, time: initial.time, address: geo?.label && !geo.manual ? '' : (geo?.label || ''), desc: '' });
+  const [video, setVideo] = useState(null); const [vidSheet, setVidSheet] = useState(false); const [vidProgress, setVidProgress] = useState(null);
+  const vidPreview = useMemo(() => (video ? URL.createObjectURL(video) : null), [video]);
+  useEffect(() => () => { if (vidPreview) URL.revokeObjectURL(vidPreview); }, [vidPreview]);
   const [photo, setPhoto] = useState(null); const preview = useMemo(() => (photo ? URL.createObjectURL(photo) : null), [photo]);
   const [busy, setBusy] = useState(false); const [locBusy, setLocBusy] = useState(false);
   const [done, setDone] = useState(null); const [err, setErr] = useState('');
@@ -87,12 +99,13 @@ export function BookingFlow({ serviceId, plumber, asap, pop, replace }) {
   const svc = (services.data?.services || []).find((s) => s.id === f.service);
 
   const go = (n) => { setDir(n > step ? 1 : -1); setStep(n); setErr(''); };
-  useBackHandler(!done && step > 0 ? () => { go(step - 1); return true; } : null);
+  const isTop = nav.stack[nav.stack.length - 1]?.name === 'BookingFlow';
+  useBackHandler(isTop && !done && step > 0 ? () => { go(step - 1); return true; } : null);
   const back = () => (step > 0 && !done ? go(step - 1) : pop());
 
   const timePast = (t) => { if (f.date !== toISODate(new Date())) return false; const [h, m] = t.split(':').map(Number); const n = new Date(); return h * 60 + m <= n.getHours() * 60 + n.getMinutes() + 20; };
-  const valid = [() => !!f.service, () => !!f.date && !!f.time && !timePast(f.time), () => f.address.trim().length >= 5, () => true][step]();
-  const hint = [!f.service && 'Choose a service to continue', (!f.date || !f.time) ? 'Pick a day and a time' : timePast(f.time) ? 'That time has passed. Pick a later slot' : '', f.address.trim().length < 5 && 'Enter the full address', ''][step];
+  const valid = [() => !!f.service, () => !!f.date && !!f.time && !timePast(f.time), () => f.address.trim().length >= 5, () => true, () => true][step]();
+  const hint = [!f.service && 'Choose a service to continue', (!f.date || !f.time) ? 'Pick a day and a time' : timePast(f.time) ? 'That time has passed. Pick a later slot' : '', f.address.trim().length < 5 && 'Enter the full address', '', ''][step];
 
   const useMyLocation = async () => {
     setLocBusy(true);
@@ -101,21 +114,53 @@ export function BookingFlow({ serviceId, plumber, asap, pop, replace }) {
   };
   const pick = async (file) => { if (!file) return; try { setPhoto(await prepareImage(file)); } catch (e) { toast(e.message, 'error'); } };
   const submit = async () => {
+    if (!gate('book')) { pending.current = true; return; }
+    if (user.role !== 'customer') { setErr('Only customer accounts can book. Sign out and use a customer account.'); return; }
+    pending.current = false;
     setBusy(true); setErr('');
     try {
       const { booking } = await api.createBooking({ service_id: f.service, plumber_id: plumber?.id ?? null, address: f.address.trim(), booking_date: f.date, booking_time: f.time, description: f.desc.trim() });
-      let photoFailed = false;
-      if (photo) { try { await api.uploadBookingPhoto(booking.id, photo); } catch { photoFailed = true; } }
-      bump('bookings'); bump('convos'); haptic.success(); setDone({ id: booking.id, photoFailed });
+      const failed = {};
+      const attach = async (kind, file) => {
+        try {
+          if (kind === 'photo') await api.uploadBookingPhotoSafe(booking.id, file);
+          else { setVidProgress(0); const up = await api.uploadVideo(file, setVidProgress); await api.addBookingMedia(booking.id, up.url); }
+        } catch (e) {
+          if (isOfflineError(e)) { await enqueue({ type: 'bookingMedia', bookingId: booking.id, kind: kind === 'photo' ? 'image' : 'video', file }, user.id); failed[kind] = { queued: true }; }
+          else failed[kind] = { message: e.message };
+        } finally { if (kind === 'video') setVidProgress(null); }
+      };
+      if (photo) await attach('photo', photo);
+      if (video) await attach('video', video);
+      bump('bookings'); bump('convos'); haptic.success(); setDone({ id: booking.id, failed });
     } catch (e) { haptic.error(); setErr(e.message); } finally { setBusy(false); }
   };
+  const [retrying, setRetrying] = useState(false);
+  const retryUploads = async () => {
+    setRetrying(true); const next = { ...done.failed };
+    for (const k of ['photo', 'video']) {
+      if (!next[k]?.message) continue;
+      try {
+        if (k === 'photo' && photo) await api.uploadBookingPhotoSafe(done.id, photo);
+        else if (k === 'video' && video) { const up = await api.uploadVideo(video); await api.addBookingMedia(done.id, up.url); }
+        delete next[k];
+      } catch (e) { if (isOfflineError(e)) { await enqueue({ type: 'bookingMedia', bookingId: done.id, kind: k === 'photo' ? 'image' : 'video', file: k === 'photo' ? photo : video }, user.id); next[k] = { queued: true }; } else next[k] = { message: e.message }; }
+    }
+    bump('booking'); setDone((d) => ({ ...d, failed: next })); setRetrying(false);
+  };
+  const submitRef = useRef(null); submitRef.current = submit;
+  useEffect(() => { if (pending.current && user) { pending.current = false; if (user.role === 'customer') submitRef.current(); } }, [user]);
 
   if (done) return (
     <Screen onBack={null} large={null}>
       <div style={{ minHeight: '70vh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', textAlign: 'center', padding: '0 28px' }}>
         <SuccessBurst />
         <motion.h1 initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: .7 }} style={{ fontSize: 28, fontWeight: 800, letterSpacing: '-.04em', marginTop: 34 }}>Request sent!</motion.h1>
-        <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: .9 }} className="sub" style={{ marginTop: 8, maxWidth: 300, fontSize: 15 }}>{plumber ? `${plumber.name} has been notified and will confirm shortly.` : 'We’re finding the best available plumber for you. You’ll be notified when someone accepts.'}{done.photoFailed ? ' (Your photo couldn’t upload — add it from the booking page.)' : ''}</motion.p>
+        <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: .9 }} className="sub" style={{ marginTop: 8, maxWidth: 300, fontSize: 15 }}>{plumber ? `${plumber.name} has been notified and will confirm shortly.` : 'We’re finding the best available plumber for you. You’ll be notified when someone accepts.'}</motion.p>
+        {(done.failed.photo || done.failed.video) && <div className="card" style={{ marginTop: 16, padding: 14, textAlign: 'left', width: '100%', borderColor: 'var(--accent)' }}>
+          {['photo', 'video'].filter((k) => done.failed[k]).map((k) => <p key={k} style={{ fontSize: 14, margin: '0 0 6px' }}>{done.failed[k].queued ? `Your ${k} is saved and will upload when you’re back online.` : `Your ${k} didn’t upload: ${done.failed[k].message}`}</p>)}
+          {['photo', 'video'].some((k) => done.failed[k]?.message) && <Button variant="soft" busy={retrying} onClick={retryUploads}>Retry upload</Button>}
+        </div>}
         <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 1.1 }} style={{ display: 'grid', gap: 10, width: '100%', marginTop: 30 }}>
           <Button onClick={() => { nav.setTab('bookings'); nav.push('BookingDetail', { id: done.id }); }}>Track this booking</Button>
           <Button variant="ghost" onClick={() => nav.setTab('bookings')}>Done</Button>
@@ -128,13 +173,12 @@ export function BookingFlow({ serviceId, plumber, asap, pop, replace }) {
       bottom={<div className="bottom-bar" style={{ flexDirection: 'column', gap: 8 }}>
         {!valid && hint && <div className="sub" style={{ textAlign: 'center', fontWeight: 700, color: 'var(--amber)' }}>{hint}</div>}
         {err && <div className="err-msg" style={{ margin: 0 }}><Icon name="alert" size={18} /><span>{err}</span></div>}
-        <Button block disabled={!valid} busy={busy} onClick={() => (step < 3 ? go(step + 1) : submit())}>{step < 3 ? 'Continue' : 'Confirm request'}</Button>
+        <Button block disabled={!valid} busy={busy} onClick={() => (step < LAST ? go(step + 1) : submit())}>{step < LAST ? 'Continue' : 'Confirm request'}</Button>
       </div>}>
       <div style={{ padding: '4px 18px 0' }}>
-        <div className="flow" style={{ height: 6 }}><motion.i animate={{ scaleX: (step + 1) / 4 }} transition={{ type: 'spring', stiffness: 160, damping: 22 }} /></div>
-        <div className="sub" style={{ fontWeight: 800, letterSpacing: '.06em', textTransform: 'uppercase', fontSize: 11.5, margin: '14px 0 4px' }}>Step {step + 1} of 4</div>
+        <div className="flow" style={{ height: 6 }}><motion.i animate={{ scaleX: (step + 1) / STEPS.length }} transition={{ type: 'spring', stiffness: 160, damping: 22 }} /></div>
+        <div className="sub" style={{ fontWeight: 800, letterSpacing: '.06em', textTransform: 'uppercase', fontSize: 11.5, margin: '14px 0 4px' }}>Step {step + 1} of {STEPS.length}</div>
         <AnimatePresence mode="wait" initial={false}><motion.h1 key={step} initial={{ opacity: 0, x: 24 * dir }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -24 * dir }} transition={{ duration: .2 }} style={{ fontSize: 28, fontWeight: 800, letterSpacing: '-.045em', lineHeight: 1.08 }}>{STEPS[step]}</motion.h1></AnimatePresence>
-        {plumber && <div className="card" style={{ marginTop: 14, padding: 10, display: 'flex', gap: 10, alignItems: 'center' }}><Avatar name={plumber.name} src={plumber.photo_url} size={36} /><span style={{ fontWeight: 700 }}>Booking {plumber.name}</span></div>}
       </div>
       <div style={{ padding: '16px 18px', overflow: 'hidden' }}>
         <AnimatePresence mode="wait" initial={false} custom={dir}>
@@ -167,15 +211,35 @@ export function BookingFlow({ serviceId, plumber, asap, pop, replace }) {
               <p className="sub" style={{ marginTop: 10, fontSize: 13 }}>Tip: add a landmark or house number so the plumber can find you fast.</p>
             </>}
             {step === 3 && <>
+              <button className="card press" onClick={() => { haptic.select(); setPlumber(null); }} style={{ width: '100%', textAlign: 'left', padding: 14, display: 'flex', gap: 12, alignItems: 'center', marginBottom: 12, borderColor: !plumber ? 'var(--primary)' : undefined, borderWidth: !plumber ? 2 : undefined }}>
+                <span className="blob" style={{ width: 46, height: 46, flex: 'none' }}><Icon name="clock" size={22} /></span>
+                <span style={{ flex: 1 }}><b style={{ display: 'block' }}>Any available plumber</b><span className="sub" style={{ fontSize: 13 }}>Fastest. We match you with someone suitable and notify you.</span></span>
+                {!plumber && <Icon name="check" size={20} style={{ color: 'var(--primary)' }} />}
+              </button>
+              <div className="sub" style={{ fontWeight: 800, margin: '4px 2px 10px' }}>{geo?.lat != null ? 'Or pick someone near you' : 'Or pick a plumber'}</div>
+              {nearby.loading ? [0, 1].map((i) => <Skeleton key={i} h={84} r={22} style={{ marginBottom: 12 }} />)
+                : (() => { const list = [...choices]; if (plumber && !list.some((c) => c.id === plumber.id)) list.unshift(plumber); return list.length ? list.map((c) => { const on = plumber?.id === c.id; return (
+                  <button key={c.id} className="card press" onClick={() => { haptic.select(); setPlumber({ id: c.id, name: c.name, photo_url: c.photo_url }); }} style={{ width: '100%', textAlign: 'left', padding: 12, display: 'flex', gap: 12, alignItems: 'center', marginBottom: 10, borderColor: on ? 'var(--primary)' : undefined, borderWidth: on ? 2 : undefined }}>
+                    <Avatar name={c.name} src={c.photo_url} size={46} />
+                    <span style={{ flex: 1, minWidth: 0 }}><b style={{ display: 'block', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{c.name}{c.verified ? ' ✓' : ''}</b><span className="sub" style={{ fontSize: 12.5 }}>{c.profession || 'Plumber'}{c.distance_km != null ? ` · ${c.distance_km} km` : ''}{Number(c.rating) ? ` · ★ ${Number(c.rating).toFixed(1)}` : ''}</span></span>
+                    {on && <Icon name="check" size={20} style={{ color: 'var(--primary)' }} />}
+                  </button>); }) : <p className="sub">No plumbers listed in your area yet. Choose “Any available plumber” and we’ll find someone.</p>; })()}
+            </>}
+            {step === 4 && <>
               <Field label="Describe the problem (optional)" multiline value={f.desc} onChange={set('desc')} maxLength={1000} />
               <input ref={fileRef} type="file" accept="image/*" hidden onChange={(e) => { pick(e.target.files?.[0]); e.target.value = ''; }} />
               {preview ? <div style={{ position: 'relative', marginBottom: 14 }}><img src={preview} alt="" style={{ width: '100%', height: 170, objectFit: 'cover', borderRadius: 20 }} /><button onClick={() => setPhoto(null)} className="icon-btn glass" style={{ position: 'absolute', top: 8, right: 8 }} aria-label="Remove photo"><Icon name="close" size={18} /></button></div>
                 : <Button variant="soft" block icon="camera" onClick={() => fileRef.current.click()}>Add a photo of the problem</Button>}
+              <div style={{ height: 10 }} />
+              {vidPreview ? <div style={{ position: 'relative', marginBottom: 6 }}><video src={`${vidPreview}#t=0.1`} controls playsInline preload="metadata" style={{ width: '100%', maxHeight: 220, borderRadius: 20, background: '#000' }} /><button onClick={() => setVideo(null)} className="icon-btn glass" style={{ position: 'absolute', top: 8, right: 8 }} aria-label="Remove video"><Icon name="close" size={18} /></button><div className="sub" style={{ fontSize: 12.5, marginTop: 4 }}>{(video.size / 1048576).toFixed(1)} MB · uploads when you confirm</div></div>
+                : <Button variant="soft" block icon="eye" onClick={() => setVidSheet(true)}>Add a video (record live or choose)</Button>}
+              {vidProgress != null && <div style={{ marginTop: 8 }}><UploadPill label="Uploading video" progress={vidProgress} /></div>}
+              <MediaSheet open={vidSheet} onClose={() => setVidSheet(false)} photos={false} title="Add a video" onPick={({ file }) => { const bad = videoProblem(file); if (bad) toast(bad, 'error'); else setVideo(file); }} />
               <div className="card" style={{ marginTop: 16 }}>
                 <div className="kv"><i className="ic"><Icon name="wrench" size={18} /></i><div><b>Service</b><span>{svc ? `${svc.icon || ''} ${svc.name}` : ''}</span></div></div>
                 <div className="kv"><i className="ic"><Icon name="calendar" size={18} /></i><div><b>When</b><span>{fmtDate(f.date)} · {fmtTime(f.time)}</span></div></div>
                 <div className="kv"><i className="ic"><Icon name="pin" size={18} /></i><div><b>Where</b><span>{f.address}</span></div></div>
-                {plumber && <div className="kv"><i className="ic"><Icon name="user" size={18} /></i><div><b>Plumber</b><span>{plumber.name}</span></div></div>}
+                <div className="kv"><i className="ic"><Icon name="user" size={18} /></i><div><b>Plumber</b><span>{plumber ? plumber.name : 'Any available plumber'}</span></div></div>
               </div>
             </>}
           </motion.div>

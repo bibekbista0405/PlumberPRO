@@ -29,6 +29,7 @@ function PlumberSearch() {
   const [fix, setFix] = useState(null);       // { lat, lng, accuracy }
   const [place, setPlace] = useState(null);   // { label, areas }
   const [liveAccuracy, setLiveAccuracy] = useState(null);
+  const [notice, setNotice] = useState('');
 
   useEffect(() => { getServices().then(d => setServices(d.services || [])).catch(() => {}); }, []);
 
@@ -40,10 +41,13 @@ function PlumberSearch() {
       const data = await searchPlumbers({ q: query.trim(), service, lat: nextCoords?.lat, lng: nextCoords?.lng, radius, area: areas });
       const results = data.plumbers || [];
       setPlumbers(results);
+      setNotice(data.meta?.widened && results.length ? `Nobody is listed within ${radius} km of you, so these are the nearest plumbers. You can also book “any available plumber” and we’ll match you.` : '');
       if (!results.length) {
-        setError(nextCoords
-          ? 'No available plumber was found within your selected area.'
-          : 'No available plumber matched that search. Try a nearby area or a wider radius.');
+        setError(data.meta?.platform?.available === 0
+          ? 'No plumbers have joined yet. You can still send a booking request without choosing one and our team will assign someone.'
+          : nextCoords
+            ? 'No available plumber was found for this search. Try another trade or a nearby area, or book without choosing a plumber.'
+            : 'No available plumber matched that search. Try a nearby area, or book without choosing a plumber.');
       }
     } catch (err) {
       setError(err.message || 'Unable to search plumbers right now.');
@@ -214,7 +218,8 @@ function PlumberSearch() {
 
         {!loading && searched && (
           <div className="discovery-results" aria-live="polite">
-            {error && plumbers.length === 0 && <div className="search-feedback" role="status">{error}</div>}
+            {notice && plumbers.length > 0 && <div className="search-feedback" role="status">{notice}</div>}
+            {error && plumbers.length === 0 && <div className="search-feedback" role="status">{error} <a href="/book-plumber">Book without choosing</a></div>}
             {plumbers.map((p) => (
               <article className="plumber-card" key={p.id}>
                 <div className="plumber-card-top">

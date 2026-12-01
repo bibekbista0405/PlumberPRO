@@ -40,7 +40,9 @@ function PlumberDashboard() {
     try {
       await updatePlumberBooking(id, status);
       setMessage(`Job #${id} updated to ${status.replace('_', ' ')}.`);
-      await load();
+      setBookings((list) => list.map((b) => (b.id === id ? { ...b, status } : b)));
+      setSelected((cur) => (cur && cur.id === id ? { ...cur, status } : cur));
+      await loadBookings({ silent: true });
     } catch (e) { setError(e.message); }
     finally { setUpdatingJobId(null); }
   };
@@ -103,7 +105,7 @@ function PlumberDashboard() {
           <VerificationChecklist profile={profile} completedJobs={completed} />
           <FeedbackPrompt role="plumber" hasCompletedWork={completed > 0} />
           <SectionTitle title={nextJob ? 'Up next' : 'Recent jobs'} text={nextJob ? 'The job that needs your attention first.' : 'Your latest assigned bookings.'} action={<button type="button" className="pt-btn ghost" onClick={() => setTab('jobs')}>All jobs</button>} />
-          {loading ? <div className="empty-state">Loading jobs…</div> : bookings.length === 0 ? <EmptyCard icon="briefcase" title="No jobs yet" text="When the platform assigns a booking to you, it will show up here." /> : <div className="pt-grid">{(nextJob ? [nextJob, ...recentJobs.filter(b => b.id !== nextJob.id).slice(0, 3)] : recentJobs.slice(0, 4)).map((b, i) => jobCard(b, nextJob && i === 0))}</div>}
+          {loading && bookings.length === 0 ? <div className="empty-state">Loading jobs…</div> : bookings.length === 0 ? <EmptyCard icon="briefcase" title="No jobs yet" text="When the platform assigns a booking to you, it will show up here." /> : <div className="pt-grid">{(nextJob ? [nextJob, ...recentJobs.filter(b => b.id !== nextJob.id).slice(0, 3)] : recentJobs.slice(0, 4)).map((b, i) => jobCard(b, nextJob && i === 0))}</div>}
           <DashboardWatermark />
         </div>
       )}
@@ -113,7 +115,7 @@ function PlumberDashboard() {
           <SectionTitle title="Assigned jobs" text="Only bookings assigned to your plumber account are shown here." action={<button type="button" className="pt-btn ghost" onClick={() => load()} disabled={loading}><Icon name="refresh" size={13} /> {loading ? 'Refreshing…' : 'Refresh'}</button>} />
           <label className="pt-search"><Icon name="search" size={15} /><input aria-label="Search jobs" type="search" value={jobSearch} onChange={e => setJobSearch(e.target.value)} placeholder="Search customer, service, address or job #" /></label>
           <Pills label="Filter jobs" value={jobFilter} onChange={setJobFilter} items={[['all', 'All jobs', bookings.length], ['active', 'Active'], ['assigned', 'Needs response', needsResponse], ['completed', 'Completed'], ['cancelled', 'Cancelled']]} />
-          {loading ? <div className="empty-state">Loading jobs…</div> : bookings.length === 0 ? <EmptyCard icon="briefcase" title="No jobs yet" text="When the platform assigns a booking to you, it will show up here." /> : visibleJobs.length === 0 ? <EmptyCard icon="search" title="No jobs match" text="Try another search or filter." /> : <div className="pt-grid">{visibleJobs.map(b => jobCard(b))}</div>}
+          {loading && bookings.length === 0 ? <div className="empty-state">Loading jobs…</div> : bookings.length === 0 ? <EmptyCard icon="briefcase" title="No jobs yet" text="When the platform assigns a booking to you, it will show up here." /> : visibleJobs.length === 0 ? <EmptyCard icon="search" title="No jobs match" text="Try another search or filter." /> : <div className="pt-grid">{visibleJobs.map(b => jobCard(b))}</div>}
         <DashboardWatermark />
         </section>
       )}

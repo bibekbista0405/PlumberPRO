@@ -30,6 +30,13 @@ cd android
 
 The APK is at `android/app/build/outputs/apk/debug/app-debug.apk`. Or run `npm run open` and use Android Studio's Build > Build APK(s).
 
+**Shortcut:** after step 1 and `npm install`, `npm run apk` does the UI build, the sync and `assembleDebug` in one go, and wipes any old bundled web assets first.
+
+**If the installed app still looks like the website:** the APK was built from an old copy of the web assets (common when unzipping a new version over an old folder). The Gradle build now refuses to run unless `android/app/src/main/assets/public/index.html` carries the new UI marker, so run `npm run apk` (or `npm run sync`), uninstall the old app from the phone, and install the new APK. Profile > About (guest: bottom of Profile) shows a "UI build" timestamp so you can confirm you have the new build.
+
+## Guest mode
+The app opens without an account: Home, Explore, plumber profiles and the booking wizard are usable as a guest. Signing in or registering is asked for only when you confirm a booking, or open Bookings, Chat, Notifications; after signing in the pending booking is submitted automatically.
+
 Rebuild with `npm run sync` after any change to `mobile-ui/` or the backend URL.
 
 ## Develop the UI in a browser

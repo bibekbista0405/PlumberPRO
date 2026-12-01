@@ -1,4 +1,5 @@
 import React, { useMemo, useRef, useState } from 'react';
+import { PendingReviewCard } from './Reviews';
 import { motion } from 'framer-motion';
 import Icon from '../ui/Icon';
 import { Screen, Avatar, Button, Counter, Segmented, Field, CardSkeleton, Empty, Skeleton, StatusPill, stagger, rise, softSpring } from '../ui/kit';
@@ -23,7 +24,7 @@ const UPCOMING = ['confirmed', 'on_the_way', 'arrived', 'in_progress'];
 export function PlumberHome() {
   const { user } = useAuth(); const nav = useNav(); const toast = useToast();
   const prof = useData('myprofile', api.myProfile);
-  const jobs = useData('bookings:plumber', api.plumberBookings, { interval: 15000 });
+  const jobs = useData('bookings:plumber', api.plumberBookings, { interval: 25000 });
   const p = prof.data?.profile; const list = jobs.data?.bookings || [];
   const requests = list.filter((b) => b.status === 'assigned');
   const upcoming = list.filter((b) => UPCOMING.includes(b.status));
@@ -54,6 +55,7 @@ export function PlumberHome() {
   return (
     <Screen tabbed onRefresh={refresh} right={<BellButton />}>
       <motion.div variants={stagger} initial="hidden" animate="show">
+        <motion.div variants={rise}><PendingReviewCard /></motion.div>
         <motion.div variants={rise} style={{ padding: '4px 18px 0' }}>
           <div className="sub" style={{ fontWeight: 700 }}>{greeting()}</div>
           <h1 style={{ fontSize: 31, fontWeight: 800, letterSpacing: '-.045em', lineHeight: 1.05, marginTop: 2 }}>{(user.name || '').split(' ')[0]}’s workday</h1>
@@ -81,7 +83,7 @@ export function PlumberHome() {
             <div style={{ flex: 1, minWidth: 0 }}><b style={{ letterSpacing: '-.02em' }}>Get verified faster</b><div className="sub" style={{ fontSize: 13 }}>{pct === 1 ? 'Profile complete. Waiting for platform review.' : `Next: ${(checklist.find((c) => !c[1]) || [''])[0]}`}</div></div>
             <Icon name="right" size={18} style={{ color: 'var(--muted)' }} />
           </button>
-          {!p.verified && <p className="sub" style={{ fontSize: 12.5, margin: '8px 4px 0' }}>Only verified plumbers appear in customer search.</p>}
+          {!p.verified && <p className="sub" style={{ fontSize: 12.5, margin: '8px 4px 0' }}>You’re visible to customers now. Verified plumbers get a badge and rank higher.</p>}
         </motion.div>}
 
         <motion.div variants={rise} style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, padding: '14px 18px 0' }}>
@@ -118,7 +120,7 @@ export function PlumberHome() {
 
 export function PlumberJobs() {
   const nav = useNav(); const [seg, setSeg] = useState('requests');
-  const { data, loading, reload } = useData('bookings:plumber', api.plumberBookings, { interval: 15000 });
+  const { data, loading, reload } = useData('bookings:plumber', api.plumberBookings, { interval: 25000 });
   const all = data?.bookings || [];
   const groups = { requests: all.filter((b) => b.status === 'assigned'), active: all.filter((b) => UPCOMING.includes(b.status)), history: all.filter((b) => !['assigned', ...UPCOMING].includes(b.status)) };
   const list = groups[seg];

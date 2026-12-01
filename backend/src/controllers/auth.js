@@ -4,6 +4,8 @@ const { signToken, sanitizeUser } = require('../utils/auth');
 const { sanitizeFields } = require('../utils/sanitize');
 const { trackEvent } = require('../utils/analytics');
 const { sendEmail, wrap } = require('../utils/email');
+const { saveImage, deleteByUrl } = require('../utils/imageStore');
+const { ensureUserPhotoColumn } = require('../utils/userPhotos');
 
 async function register(req, res, next) {
   const connection = await pool.getConnection();
@@ -81,10 +83,35 @@ async function login(req, res, next) {
 
 async function me(req, res, next) {
   try {
-    const [rows] = await pool.query('SELECT id, name, email, phone, role, status, created_at FROM users WHERE id = ?', [req.user.id]);
+    await ensureUserPhotoColumn().catch(() => {});
+    const [rows] = await pool.query('SELECT * FROM users WHERE id = ?', [req.user.id]);
     if (!rows.length) return res.status(404).json({ message: 'User not found.' });
     res.json({ user: sanitizeUser(rows[0]) });
   } catch (err) { next(err); }
 }
 
-module.exports = { register, login, me };
+// Profile photo for any signed-in account. Plumbers normally use /plumbers/me/photo (their public
+// profile photo); this one is what customers use, and it is stored on the users row.
+async function uploadMyPhoto(req, res, next) {
+  try {
+    if (!req.file) return res.status(400).json({ message: 'No image was uploaded.' });
+    await ensureUserPhotoColumn();
+    const [existing] = await pool.query('SELECT photo_url FROM users WHERE id = ?', [req.user.id]);
+    const photoUrl = await saveImage(req.file, 'user', req.user.id);
+    await pool.query('UPDATE users SET photo_url = ? WHERE id = ?', [photoUrl, req.user.id]);
+    await deleteByUrl(existing[0]?.photo_url);
+    res.json({ photo_url: photoUrl });
+  } catch (err) { next(err); }
+}
+
+async function removeMyPhoto(req, res, next) {
+  try {
+    await ensureUserPhotoColumn();
+    const [existing] = await pool.query('SELECT photo_url FROM users WHERE id = ?', [req.user.id]);
+    await pool.query('UPDATE users SET photo_url = NULL WHERE id = ?', [req.user.id]);
+    await deleteByUrl(existing[0]?.photo_url);
+    res.json({ photo_url: null });
+  } catch (err) { next(err); }
+}
+
+module.exports = { register, login, me, uploadMyPhoto, removeMyPhoto };

@@ -43,7 +43,7 @@ async function sendToTokens(tokens, { title, body, url }) {
     tokens,
     notification: { title: String(title || 'PlumbPro').slice(0, 120), body: String(body || '').slice(0, 300) },
     data: { url: String(url || '/') },
-    android: { priority: 'high', notification: { channelId: 'plumbpro_default', icon: 'ic_stat_plumbpro', color: '#0F6659' } },
+    android: { priority: 'high', notification: { channelId: 'plumbpro_default', icon: 'ic_stat_plumbpro', color: '#0F6659', sound: 'default', defaultSound: true, defaultVibrateTimings: true, priority: 'high', visibility: 'public' } },
   });
   const dead = [];
   res.responses.forEach((r, i) => {

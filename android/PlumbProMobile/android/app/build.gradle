@@ -7,8 +7,8 @@ android {
         applicationId "com.plumbpro.app"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "1.0"
+        versionCode 4
+        versionName "1.3.0"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -52,3 +52,14 @@ try {
 } catch(Exception e) {
     logger.info("google-services.json not found, google-services plugin not applied. Push Notifications won't work")
 }
+
+// Refuse to build an APK from a stale/wrong web build (e.g. the old website copy in assets/public).
+tasks.register('verifyMobileUi') {
+    doFirst {
+        def idx = file('src/main/assets/public/index.html')
+        if (!idx.exists() || !idx.text.contains('data-app="plumbpro-mobile-ui"')) {
+            throw new GradleException('The bundled web assets are missing or are NOT the new PlumbPro mobile UI (old website copy?). Run "npm run sync" in android/PlumbProMobile first, or just "npm run apk".')
+        }
+    }
+}
+tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn 'verifyMobileUi' }

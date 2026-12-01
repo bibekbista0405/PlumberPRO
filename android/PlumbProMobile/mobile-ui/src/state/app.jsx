@@ -2,7 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import { AnimatePresence, motion } from 'framer-motion';
 import { api, tokenStore, setUnauthorizedHandler } from '../lib/api';
 import { setStatusBar, getBestPosition, reverseGeocode, haptic } from '../lib/native';
-import { clearCache } from './data';
+import { clearCache, setCacheNamespace } from './data';
 import Icon from '../ui/Icon';
 import { enablePush, disablePush } from '../lib/push';
 
@@ -49,24 +49,32 @@ export function AuthProvider({ children }) {
   const [ready, setReady] = useState(false);
   const [settings, setSettings] = useState({ show_service_prices: false });
 
-  const drop = useCallback(() => { tokenStore.clear(); clearCache(); setUser(null); }, []);
+  const drop = useCallback(() => { tokenStore.clear(); clearCache(); setCacheNamespace(null); try { localStorage.removeItem('pp:user'); } catch { /* ignore */ } setUser(null); }, []);
   const logout = useCallback(async () => { await disablePush(); drop(); }, [drop]);
   useEffect(() => { setUnauthorizedHandler(drop); }, [drop]);
   useEffect(() => { if (user) enablePush(); }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     (async () => {
       api.settings().then((d) => setSettings(d.settings || {})).catch(() => {});
-      if (tokenStore.get()) { try { const d = await api.me(); setUser(d.user); } catch (e) { if (e.status === 401 || e.status === 403 || e.status === 404) tokenStore.clear(); } }
+      if (tokenStore.get()) {
+        try { const d = await api.me(); setCacheNamespace(d.user.id); try { localStorage.setItem('pp:user', JSON.stringify(d.user)); } catch { /* ignore */ } setUser(d.user); }
+        catch (e) {
+          if (e.status === 401 || e.status === 403 || e.status === 404) tokenStore.clear();
+          else { // offline / server busy: keep the person signed in with their last-known profile
+            try { const u = JSON.parse(localStorage.getItem('pp:user') || 'null'); if (u?.id) { setCacheNamespace(u.id); setUser(u); } } catch { /* ignore */ }
+          }
+        }
+      }
       setReady(true);
     })();
   }, []);
 
-  const finish = (d) => { tokenStore.set(d.token); clearCache(); setUser(d.user); return d.user; };
+  const finish = (d) => { tokenStore.set(d.token); clearCache(); setCacheNamespace(d.user.id); try { localStorage.setItem('pp:user', JSON.stringify(d.user)); } catch { /* ignore */ } setUser(d.user); return d.user; };
   const value = useMemo(() => ({
     user, ready, settings, logout,
     login: async (email, pw) => finish(await api.login(email.trim(), pw)),
     register: async (payload) => finish(await api.register(payload)),
-    updateUser: (u) => setUser((x) => ({ ...x, ...u })),
+    updateUser: (u) => setUser((x) => { const n = { ...x, ...u }; try { localStorage.setItem('pp:user', JSON.stringify(n)); } catch { /* ignore */ } return n; }),
   }), [user, ready, settings, logout]);
   return <AuthCtx.Provider value={value}>{children}</AuthCtx.Provider>;
 }

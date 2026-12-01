@@ -11,6 +11,8 @@ if (process.env.SENTRY_DSN) {
   }
 }
 
+const { isTransientDbError } = require('../config/db');
+
 function notFound(req, res) {
   res.status(404).json({ message: `Route ${req.method} ${req.originalUrl} not found.` });
 }
@@ -26,7 +28,8 @@ function errorHandler(err, req, res, next) {
   } else if (err && /^Only JPG, PNG, or WEBP/.test(err.message || '')) {
     err.status = 400;
   }
-  const status = err.status || 500;
+  const transient = isTransientDbError(err);
+  const status = transient ? 503 : (err.status || 500);
   const entry = {
     level: 'error',
     time: new Date().toISOString(),
@@ -39,7 +42,15 @@ function errorHandler(err, req, res, next) {
   };
   console.error(JSON.stringify(entry));
   if (Sentry && status >= 500) Sentry.captureException(err);
-  res.status(status).json({ message: err.message || 'Internal server error.' });
+  if (res.headersSent) return next(err);
+  // Never show internals (SQL, connection-slot or stack messages) to users.
+  // 4xx messages are written for users on purpose; 5xx messages are replaced.
+  if (transient) {
+    res.set('Retry-After', '3');
+    return res.status(503).json({ code: 'SERVICE_BUSY', retryable: true, message: 'We’re a little busy right now. Please try again in a few seconds.' });
+  }
+  if (status >= 500) return res.status(status).json({ code: 'SERVER_ERROR', retryable: false, message: 'Something went wrong on our side. Please try again, and contact support if it keeps happening.' });
+  res.status(status).json({ message: err.message || 'Request failed.' });
 }
 
 module.exports = { notFound, errorHandler };

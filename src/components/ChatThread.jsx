@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import Icon from './Icon';
+import { assetUrl } from '../api/apiClient';
 import { useAuth } from '../context/AuthContext';
 import { getBookingMessages, sendBookingMessage } from '../api/messageApi';
 import '../styles/BookingChat.css';
@@ -177,7 +178,10 @@ function ChatThread({ bookingId, plumberAssigned = true, compact = false, tall =
           <div key={r.key} className={`msg ${r.m.sender_id === user?.id ? 'mine' : 'theirs'} ${r.first ? 'first' : ''} ${r.last ? 'last' : ''} ${r.m.pending ? 'pending' : ''} ${r.m.failed ? 'failed' : ''}`}>
             {r.first && r.m.sender_id !== user?.id && <span className="msg-name">{r.m.sender_name}</span>}
             <div className="msg-bubble">
-              <p>{r.m.message}</p>
+              {r.m.attachment_url && (r.m.attachment_type === 'video'
+                ? <video src={assetUrl(r.m.attachment_url)} controls playsInline preload="metadata" style={{ maxWidth: '100%', width: 260, borderRadius: 12, display: 'block' }} />
+                : <a href={assetUrl(r.m.attachment_url)} target="_blank" rel="noreferrer"><img src={assetUrl(r.m.attachment_url)} alt="Attachment" loading="lazy" style={{ maxWidth: '100%', width: 260, borderRadius: 12, display: 'block' }} /></a>)}
+              {r.m.message && <p>{r.m.message}</p>}
             </div>
             {r.last && (
               <span className="msg-meta">

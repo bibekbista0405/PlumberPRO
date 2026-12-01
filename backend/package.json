@@ -1,6 +1,6 @@
 {
   "name": "plumbpro-api",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "description": "PlumbPro REST API for Aiven PostgreSQL",
   "main": "src/server.js",
@@ -8,7 +8,8 @@
     "dev": "npm --prefix .. run build && nodemon src/server.js",
     "start": "node src/server.js",
     "test": "jest",
-    "db:check": "node src/utils/checkDb.js"
+    "db:check": "node src/utils/checkDb.js",
+    "seed:demo": "node scripts/seed-demo-plumbers.js"
   },
   "dependencies": {
     "bcryptjs": "^3.0.2",

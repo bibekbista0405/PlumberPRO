@@ -5,14 +5,15 @@ import { Button, Field, Segmented, spring } from '../ui/kit';
 import Icon from '../ui/Icon';
 import { useAuth, useGeo, useToast } from '../state/app';
 import { haptic } from '../lib/native';
+import { useNav } from '../state/nav';
 
 const PROFESSIONS = ['Plumber', 'Pipe fitter', 'Drain specialist', 'Water heater tech', 'Bathroom & fixtures', 'Leak detection'];
 const checkPw = (p) => { let s = 0; if (p.length >= 6) s++; if (p.length >= 10) s++; if (/[A-Z]/.test(p) && /[a-z]/.test(p)) s++; if (/\d/.test(p) || /[^A-Za-z0-9]/.test(p)) s++; return Math.min(s, 4); };
 
-export default function Auth() {
-  const { login, register } = useAuth();
+export default function Auth({ mode: startMode = 'login', pop }) {
+  const { login, register } = useAuth(); const nav = useNav();
   const geo = useGeo(); const toast = useToast();
-  const [mode, setMode] = useState('login');
+  const [mode, setMode] = useState(startMode);
   const [role, setRole] = useState('customer');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -38,17 +39,21 @@ export default function Auth() {
     }
     setBusy(true);
     try {
-      if (isLogin) await login(f.email, f.password);
-      else await register({
+      let u;
+      if (isLogin) u = await login(f.email, f.password);
+      else u = await register({
         name: f.name.trim(), email: f.email.trim(), phone: f.phone.trim(), password: f.password, role, terms_accepted: true,
         ...(role === 'plumber' ? { profession: f.profession, experience_years: Number(f.experience) || 0, location_name: f.area.trim(), latitude: f.lat, longitude: f.lng, service_radius_km: 15, can_travel: true, available: true } : {}),
       });
       haptic.success();
+      // customers return to what they were doing; plumbers/admins land on their own home
+      if (u.role === 'customer') pop(); else nav.setTab('home');
     } catch (err) { haptic.error(); setError(err.message); } finally { setBusy(false); }
   };
 
   return (
-    <motion.div className="layer" style={{ zIndex: 200 }} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+    <>
+      <div className="hdr over"><button className="icon-btn glass" onClick={pop} aria-label="Back"><Icon name="back" size={24} /></button></div>
       <div className="scroll notop" style={{ background: 'var(--bg)' }}>
         <div style={{ position: 'relative', height: isLogin ? 270 : 210, transition: 'height .5s var(--ease)', color: '#fff', background: 'linear-gradient(165deg,#0a3f37 0%,#0f6659 60%,#13897a 100%)', overflow: 'hidden', paddingBottom: 30, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', paddingTop: 'var(--sat)' }}>
           <Bubbles count={7} />
@@ -95,6 +100,6 @@ export default function Auth() {
           <Button type="submit" block busy={busy} icon={isLogin ? undefined : undefined}>{isLogin ? 'Sign in' : 'Create account'}</Button>
         </form>
       </div>
-    </motion.div>
+    </>
   );
 }

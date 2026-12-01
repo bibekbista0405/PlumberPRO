@@ -1,8 +1,12 @@
 const express = require('express');
 const { authenticate, authorize } = require('../middleware/auth');
-const { createReview, listReviews, findReviewableBooking } = require('../controllers/reviews');
+const { createReview, listReviews, findReviewableBooking, createCustomerReview, pendingReviews, bookingReviews, customerSummary } = require('../controllers/reviews');
 const router = express.Router();
 router.get('/', listReviews);
 router.get('/reviewable/:plumberId', authenticate, authorize('customer'), findReviewableBooking);
 router.post('/', authenticate, authorize('customer'), createReview);
+router.post('/customer', authenticate, authorize('plumber'), createCustomerReview);
+router.get('/pending', authenticate, authorize('customer', 'plumber'), pendingReviews);
+router.get('/booking/:id', authenticate, bookingReviews);
+router.get('/customer-summary/:customerId', authenticate, authorize('plumber'), customerSummary);
 module.exports = router;

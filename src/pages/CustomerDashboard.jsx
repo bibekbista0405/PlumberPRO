@@ -88,7 +88,7 @@ function CustomerDashboard() {
             <div className="pt-two">
               <div>
                 <SectionTitle title={nextBooking ? 'Happening now' : 'Recent bookings'} text={nextBooking ? 'Follow your active booking step by step.' : 'Your latest service requests.'} action={<button type="button" className="pt-btn ghost" onClick={() => setTab('bookings')}>View all</button>} />
-                {loading ? <div className="empty-state">Loading bookings…</div> : bookings.length === 0 ? <EmptyCard title="No bookings yet" text="Describe the problem and a verified plumber near you will take it from there." action={<Link to="/book-plumber" className="pt-btn solid">Create your first request</Link>} /> : <div className="pt-grid one">{(nextBooking ? [nextBooking, ...recent.filter(b => b.id !== nextBooking.id).slice(0, 2)] : recent.slice(0, 3)).map((b, i) => bookingCard(b, nextBooking && i === 0))}</div>}
+                {loading && bookings.length === 0 ? <div className="empty-state">Loading bookings…</div> : bookings.length === 0 ? <EmptyCard title="No bookings yet" text="Describe the problem and a verified plumber near you will take it from there." action={<Link to="/book-plumber" className="pt-btn solid">Create your first request</Link>} /> : <div className="pt-grid one">{(nextBooking ? [nextBooking, ...recent.filter(b => b.id !== nextBooking.id).slice(0, 2)] : recent.slice(0, 3)).map((b, i) => bookingCard(b, nextBooking && i === 0))}</div>}
               </div>
               <aside className="pt-panel">
                 <SectionTitle title="Quick actions" />
@@ -107,7 +107,7 @@ function CustomerDashboard() {
           <div id="bookings" className="dash-section-page">
             <SectionTitle title="My bookings" text="Track every request, appointment and completed service." action={<button type="button" className="pt-btn ghost" onClick={() => load()}><Icon name="refresh" size={13} /> Refresh</button>} />
             <Pills label="Filter bookings" value={bookingFilter} onChange={setBookingFilter} items={bookingFilters.map(([key, label]) => [key, label, key === 'all' ? bookings.length : key === 'active' ? bookings.filter(b => ACTIVE_BOOKING_STATUSES.includes(b.status)).length : undefined])} />
-            {loading ? <div className="empty-state">Loading bookings…</div> : bookings.length === 0 ? <EmptyCard title="No bookings yet" text="Your requests will appear here once you make one." action={<Link to="/book-plumber" className="pt-btn solid">Create your first request</Link>} /> : visibleBookings.length === 0 ? <EmptyCard icon="search" title={`No ${bookingFilter} bookings`} text="Try another filter." /> : <div className="pt-grid">{visibleBookings.map(b => bookingCard(b))}</div>}
+            {loading && bookings.length === 0 ? <div className="empty-state">Loading bookings…</div> : bookings.length === 0 ? <EmptyCard title="No bookings yet" text="Your requests will appear here once you make one." action={<Link to="/book-plumber" className="pt-btn solid">Create your first request</Link>} /> : visibleBookings.length === 0 ? <EmptyCard icon="search" title={`No ${bookingFilter} bookings`} text="Try another filter." /> : <div className="pt-grid">{visibleBookings.map(b => bookingCard(b))}</div>}
             <DashboardWatermark />
           </div>
         )}

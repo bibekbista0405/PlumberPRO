@@ -1,6 +1,7 @@
 const express = require('express');
 const rateLimit = require('express-rate-limit');
-const { register, login, me } = require('../controllers/auth');
+const { register, login, me, uploadMyPhoto, removeMyPhoto } = require('../controllers/auth');
+const { photoUpload } = require('../middleware/upload');
 const { authenticate } = require('../middleware/auth');
 const router = express.Router();
 
@@ -27,4 +28,6 @@ const registerLimiter = rateLimit({
 router.post('/register', registerLimiter, register);
 router.post('/login', loginLimiter, login);
 router.get('/me', authenticate, me);
+router.post('/me/photo', authenticate, photoUpload.single('photo'), uploadMyPhoto);
+router.delete('/me/photo', authenticate, removeMyPhoto);
 module.exports = router;

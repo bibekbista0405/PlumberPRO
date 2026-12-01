@@ -1,3 +1,6 @@
+const { verifiedSql, requireVerified } = require('../config/policy');
+const { ensureBookingMedia } = require('../utils/featureSchema');
+const { ownsMedia } = require('../utils/mediaStore');
 const { pool } = require('../config/db');
 const { createNotification } = require('./notifications');
 const { sendPush } = require('../utils/push');
@@ -67,7 +70,7 @@ async function createBooking(req, res, next) {
 
     if (plumber_id) {
       const [plumbers] = await connection.query(`SELECT u.id FROM users u JOIN plumber_profiles pp ON pp.user_id=u.id
-        WHERE u.id=? AND u.role='plumber' AND u.status='active' AND pp.available=1 AND pp.verified=1`, [normalizedPlumberId]);
+        WHERE u.id=? AND u.role='plumber' AND u.status='active' AND pp.available=1${verifiedSql()}`, [normalizedPlumberId]);
       if (!plumbers.length) return res.status(400).json({ message: 'Selected plumber is unavailable right now.' });
     }
 
@@ -101,7 +104,34 @@ async function getBooking(req, res, next) {
     if (req.user.role === 'customer' && booking.customer_id !== req.user.id) return res.status(403).json({ message: 'Access denied.' });
     if (req.user.role === 'plumber' && booking.plumber_id !== req.user.id) return res.status(403).json({ message: 'Access denied.' });
     const [history] = await pool.query('SELECT status, changed_by, note, created_at FROM booking_status_history WHERE booking_id = ? ORDER BY created_at ASC', [req.params.id]);
-    res.json({ booking, history });
+    await ensureBookingMedia();
+    const [media] = await pool.query('SELECT id, kind, url, uploaded_by, created_at FROM booking_media WHERE booking_id = ? ORDER BY id ASC', [req.params.id]);
+    res.json({ booking, history, media });
+  } catch (err) { next(err); }
+}
+
+// Attach already-uploaded media (see /api/media) to a booking. Customers add problem photos/videos
+// before work starts; the plumber can add completion media afterwards.
+async function addBookingMedia(req, res, next) {
+  try {
+    const id = Number(req.params.id);
+    const [rows] = await pool.query('SELECT id, customer_id, plumber_id, status FROM bookings WHERE id = ?', [id]);
+    const b = rows[0];
+    const mine = b && (b.customer_id === req.user.id || b.plumber_id === req.user.id);
+    if (!mine) return res.status(404).json({ message: 'Booking not found.' });
+    const isCustomer = b.customer_id === req.user.id;
+    const allowed = isCustomer ? ['pending', 'assigned', 'confirmed'] : ['in_progress', 'completed', 'reviewed'];
+    if (!allowed.includes(b.status)) return res.status(400).json({ message: isCustomer ? 'Media can only be added before work starts.' : 'Completion media can be added once the job is in progress or done.' });
+    const url = String(req.body?.url || '');
+    const kind = await ownsMedia(url, req.user.id);
+    if (!kind) return res.status(400).json({ message: 'That file is not available. Please upload it again.' });
+    await ensureBookingMedia();
+    const [[count]] = await pool.query('SELECT COUNT(*) AS n FROM booking_media WHERE booking_id = ? AND uploaded_by = ? AND kind = ?', [id, req.user.id, kind]);
+    if (Number(count.n) >= (kind === 'video' ? 3 : 6)) return res.status(400).json({ message: `You can add up to ${kind === 'video' ? 3 : 6} ${kind}s to a booking.` });
+    const [result] = await pool.query('INSERT INTO booking_media (booking_id, uploaded_by, kind, url) VALUES (?, ?, ?, ?)', [id, req.user.id, kind, url]);
+    const recipient = isCustomer ? b.plumber_id : b.customer_id;
+    if (recipient) await createNotification(recipient, kind === 'video' ? 'New video on your booking' : 'New photo on your booking', `Booking #${id} has new ${kind} attached.`);
+    res.status(201).json({ media: { id: result.insertId, kind, url } });
   } catch (err) { next(err); }
 }
 
@@ -177,7 +207,7 @@ async function updateBooking(req, res, next) {
     }
     if (plumber_id) {
       const [plumbers] = await connection.query(
-        'SELECT u.id FROM users u JOIN plumber_profiles pp ON pp.user_id = u.id WHERE u.id = ? AND u.role = ? AND u.status = ? AND pp.verified = 1 AND pp.available = 1',
+        `SELECT u.id FROM users u JOIN plumber_profiles pp ON pp.user_id = u.id WHERE u.id = ? AND u.role = ? AND u.status = ? AND pp.available = 1${verifiedSql()}`,
         [normalizedPlumberId, 'plumber', 'active']
       );
       if (!plumbers.length) {
@@ -243,9 +273,9 @@ async function plumberUpdateBooking(req, res, next) {
     }
 
     if (status === 'confirmed') {
-      if (!profiles.length || !Number(profiles[0].available) || !Number(profiles[0].verified)) {
+      if (!profiles.length || !Number(profiles[0].available) || (requireVerified && !Number(profiles[0].verified))) {
         await connection.rollback(); transactionStarted = false;
-        return res.status(409).json({ message: 'Your profile must be verified and available before accepting new jobs.' });
+        return res.status(409).json({ message: 'Your profile must be available (and verified, when required) before accepting new jobs.' });
       }
       const [conflicts] = await connection.query(
         `SELECT id FROM bookings WHERE plumber_id = ? AND id <> ? AND booking_date = ? AND booking_time = ? AND status IN (${ACTIVE_STATUSES.map(() => '?').join(',')}) LIMIT 1`,
@@ -331,4 +361,5 @@ async function uploadCompletionPhoto(req, res, next) {
   } catch (err) { removeUploadedFile(req.file); next(err); }
 }
 
-module.exports = { createBooking, myBookings, getBooking, cancelBooking, adminBookings, updateBooking, plumberBookings, plumberUpdateBooking, uploadBookingPhoto, uploadCompletionPhoto, TRANSITIONS };
+module.exports = {
+  addBookingMedia, createBooking, myBookings, getBooking, cancelBooking, adminBookings, updateBooking, plumberBookings, plumberUpdateBooking, uploadBookingPhoto, uploadCompletionPhoto, TRANSITIONS };

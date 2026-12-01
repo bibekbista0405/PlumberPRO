@@ -10,7 +10,7 @@ import { useEffect, useRef } from 'react';
 // while it's in the background. This matters a lot for anyone who keeps
 // several tabs of the app open at once — every additional idle tab used to
 // add its own full set of polling requests on top of the visible one.
-export function useAutoRefresh(callback, intervalMs = 20000) {
+export function useAutoRefresh(callback, intervalMs = 15000) {
   const savedCallback = useRef(callback);
   useEffect(() => { savedCallback.current = callback; }, [callback]);
 

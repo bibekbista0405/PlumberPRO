@@ -111,7 +111,9 @@ function AdminDashboard() {
   });
   const [query, setQuery] = useState('');
   const [userRoleFilter, setUserRoleFilter] = useState('all');
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(true); // true only until the first data arrives
+  const [refreshing, setRefreshing] = useState(false);
+  const hasLoaded = useRef(false);
   const [error, setError] = useState('');
 
   const [stats, setStats] = useState({});
@@ -134,39 +136,45 @@ function AdminDashboard() {
   };
 
   const load = useCallback(async (opts = {}) => {
-    if (!opts.silent) setLoading(true);
-    setError('');
+    // After the first load the page is never swapped for a spinner: data is patched in place.
+    if (!opts.silent) { if (hasLoaded.current) setRefreshing(true); else setLoading(true); }
+    if (!opts.silent) setError('');
     try {
-      const [statsRes, bookingsRes, usersRes, plumbersRes, servicesRes, messagesRes, reportsRes, analyticsRes, feedbackRes] =
-        await Promise.all([
-          getAdminStats(),
-          getAdminBookings(),
-          getUsers(),
-          getPlumbers(),
-          getAllServices(),
-          getMessages(),
-          getReports(),
-          getAnalytics(analyticsRange),
-          getAllFeedback(),
-        ]);
-      setStats(statsRes.stats || {});
-      setBookings(bookingsRes.bookings || []);
-      setUsers(usersRes.users || []);
-      setPlumbers(plumbersRes.plumbers || []);
-      setServices(servicesRes.services || []);
-      setMessages(messagesRes.messages || []);
-      setReports(reportsRes.reports || []);
-      setAnalyticsData(analyticsRes);
-      setFeedback(feedbackRes.feedback || []);
+      // Load every section independently so one slow/failed call doesn't blank the whole dashboard.
+      const jobs = {
+        stats: getAdminStats(), bookings: getAdminBookings(), users: getUsers(), plumbers: getPlumbers(),
+        services: getAllServices(), messages: getMessages(), reports: getReports(),
+        analytics: getAnalytics(analyticsRange), feedback: getAllFeedback(),
+      };
+      const names = Object.keys(jobs);
+      const settled = await Promise.allSettled(Object.values(jobs));
+      const R = Object.fromEntries(names.map((n, i) => [n, settled[i]]));
+      const ok = (n) => (R[n].status === 'fulfilled' ? R[n].value : null);
+      if (ok('stats')) setStats(ok('stats').stats || {});
+      if (ok('bookings')) setBookings(ok('bookings').bookings || []);
+      if (ok('users')) setUsers(ok('users').users || []);
+      if (ok('plumbers')) setPlumbers(ok('plumbers').plumbers || []);
+      if (ok('services')) setServices(ok('services').services || []);
+      if (ok('messages')) setMessages(ok('messages').messages || []);
+      if (ok('reports')) setReports(ok('reports').reports || []);
+      if (ok('analytics')) setAnalyticsData(ok('analytics'));
+      if (ok('feedback')) setFeedback(ok('feedback').feedback || []);
+      if (settled.some((r) => r.status === 'fulfilled')) hasLoaded.current = true;
+      const failed = settled.filter((r) => r.status === 'rejected');
+      if (failed.length && !opts.silent) {
+        setError(failed.length === names.length
+          ? (failed[0].reason?.message || 'Could not load the dashboard.')
+          : 'Some sections could not be refreshed. Showing the latest data we have.');
+      }
     } catch (err) {
       if (!opts.silent) setError(err.message);
     } finally {
-      if (!opts.silent) setLoading(false);
+      if (!opts.silent) { setLoading(false); setRefreshing(false); }
     }
   }, [analyticsRange]);
 
   useEffect(() => { load(); }, [load]);
-  useAutoRefresh(() => load({ silent: true }), 40000);
+  useAutoRefresh(() => load({ silent: true }), 15000);
 
   // -- Derived data ----------------------------------------------------------
 
@@ -226,11 +234,15 @@ function AdminDashboard() {
   // -- Actions -----------------------------------------------------------
 
   const changeBookingStatus = async (id, value, plumberId) => {
+    setError('');
     try {
-      await updateAdminBooking(id, { status: value, plumber_id: plumberId || null });
-      load();
+      const res = await updateAdminBooking(id, { status: value, plumber_id: plumberId || null });
+      // Update the row from the server's answer instead of re-fetching every section.
+      if (res?.booking) setBookings((list) => list.map((b) => (b.id === id ? { ...b, ...res.booking } : b)));
+      getAdminStats().then((r) => setStats(r.stats || {})).catch(() => {});
     } catch (err) {
       setError(err.message);
+      load({ silent: true });
     }
   };
 
@@ -245,10 +257,13 @@ function AdminDashboard() {
       if (!confirmed) return;
     }
     try {
-      await setUserStatus(id, suspending ? 'suspended' : 'active');
-      load();
+      const next = suspending ? 'suspended' : 'active';
+      setUsers((list) => list.map((u) => (u.id === id ? { ...u, status: next } : u)));
+      await setUserStatus(id, next);
+      load({ silent: true });
     } catch (err) {
       setError(err.message);
+      load({ silent: true });
     }
   };
 
@@ -262,10 +277,12 @@ function AdminDashboard() {
       if (!confirmed) return;
     }
     try {
+      setPlumbers((list) => list.map((p) => (p.id === id || p.user_id === id ? { ...p, verified: nextValue ? 1 : 0 } : p)));
       await verifyPlumber(id, nextValue);
-      load();
+      load({ silent: true });
     } catch (err) {
       setError(err.message);
+      load({ silent: true });
     }
   };
 
@@ -279,28 +296,34 @@ function AdminDashboard() {
       if (!confirmed) return;
     }
     try {
+      setMessages((list) => list.map((m) => (m.id === id ? { ...m, status: value } : m)));
       await updateMessage(id, value);
-      load();
+      load({ silent: true });
     } catch (err) {
       setError(err.message);
+      load({ silent: true });
     }
   };
 
   const changeReportStatus = async (id, value, note) => {
     try {
+      setReports((list) => list.map((r) => (r.id === id ? { ...r, status: value, ...(note !== undefined ? { resolution_note: note } : {}) } : r)));
       await updateReport(id, value, note);
-      load();
+      load({ silent: true });
     } catch (err) {
       setError(err.message);
+      load({ silent: true });
     }
   };
 
   const changeFeedbackStatus = async (id, value) => {
     try {
+      setFeedback((list) => list.map((f) => (f.id === id ? { ...f, status: value } : f)));
       await updateFeedbackStatus(id, value);
-      load();
+      load({ silent: true });
     } catch (err) {
       setError(err.message);
+      load({ silent: true });
     }
   };
 
@@ -314,7 +337,7 @@ function AdminDashboard() {
       }
       setEditingService(null);
       setServiceForm(EMPTY_SERVICE_FORM);
-      load();
+      load({ silent: true });
     } catch (err) {
       setError(err.message);
     }
@@ -340,8 +363,9 @@ function AdminDashboard() {
     });
     if (!confirmed) return;
     try {
+      setServices((list) => list.map((x) => (x.id === service.id ? { ...x, is_active: 0 } : x)));
       await deleteService(service.id);
-      load();
+      load({ silent: true });
     } catch (err) {
       setError(err.message);
     }
@@ -411,12 +435,20 @@ function AdminDashboard() {
           onQueryChange={setQuery}
           onClearQuery={() => setQuery('')}
           onRefresh={() => load()}
-          loading={loading}
+          loading={loading || refreshing}
           onOpenNav={() => setNavOpen(true)}
           onOpenPalette={() => setPaletteOpen(true)}
         />
 
-        {error && <div className="form-error">{error}</div>}
+        {error && (
+          <div className="form-error" role="alert" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+            <span>{error}</span>
+            <span style={{ display: 'flex', gap: 8 }}>
+              <button type="button" className="btn btn-sm" onClick={() => load()}>Try again</button>
+              <button type="button" className="btn btn-sm" onClick={() => setError('')}>Dismiss</button>
+            </span>
+          </div>
+        )}
 
         {loading ? (
           <div className="admin-loading"><span className="spinner" />Loading live data…</div>
@@ -837,9 +869,14 @@ function BookingTable({ bookings, plumbers, onStatus }) {
                   onChange={(e) => { const id = Number(e.target.value); if (id) onStatus(b.id, 'assigned', id); }}
                 >
                   <option value="">{b.plumber_name || 'Assign plumber'}</option>
-                  {plumbers.filter((p) => p.status === 'active').map((p) => (
-                    <option key={p.id} value={p.id}>{p.name}{p.verified ? ' ✓' : ''}</option>
-                  ))}
+                  {plumbers.filter((p) => p.status === 'active').map((p) => {
+                    const assignable = !!p.verified && p.available !== 0 && p.available !== false;
+                    return (
+                      <option key={p.id} value={p.id} disabled={!assignable}>
+                        {p.name}{p.verified ? ' ✓' : ' (not verified)'}{p.verified && !assignable ? ' (unavailable)' : ''}
+                      </option>
+                    );
+                  })}
                 </select>
               </td>
             </tr>
@@ -916,7 +953,7 @@ function PlumbersTab({ plumbers, onVerify, onCreated }) {
     <>
       <Panel
         title="Plumber verification"
-        text="Review professional details and decide which real plumber profiles get the verified badge. Unverified plumbers still appear in search — verification is a trust signal, not a visibility gate."
+        text="Review professional details and decide which plumber profiles get the verified badge. Unverified plumbers still appear in search and can be booked — verification is a trust signal that ranks them higher."
       >
         <div className="table-wrap admin-table">
           <table>

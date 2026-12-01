@@ -2,6 +2,8 @@ const { pool } = require('../config/db');
 const { sanitizeFields } = require('../utils/sanitize');
 const { createNotification } = require('./notifications');
 const { sendPush } = require('../utils/push');
+const { ensureChatMedia } = require('../utils/featureSchema');
+const { ownsMedia } = require('../utils/mediaStore');
 
 // Confirms the requester is actually one of the two participants on this
 // booking (never trust the booking_id alone — every read/write re-checks this).
@@ -15,6 +17,7 @@ async function getBookingIfParticipant(bookingId, userId) {
 
 async function listMessages(req, res, next) {
   try {
+    await ensureChatMedia();
     const booking = await getBookingIfParticipant(req.params.bookingId, req.user.id);
     if (!booking) return res.status(404).json({ message: 'Booking not found.' });
 
@@ -34,22 +37,30 @@ async function listMessages(req, res, next) {
 
 async function sendMessage(req, res, next) {
   try {
+    await ensureChatMedia();
     const booking = await getBookingIfParticipant(req.params.bookingId, req.user.id);
     if (!booking) return res.status(404).json({ message: 'Booking not found.' });
     if (!booking.plumber_id) return res.status(400).json({ message: 'This booking has no assigned plumber yet.' });
 
     const clean = sanitizeFields(req.body, ['message']);
     const text = (clean.message || '').trim();
-    if (!text) return res.status(400).json({ message: 'Message cannot be empty.' });
+    const attachmentUrl = req.body.attachment_url ? String(req.body.attachment_url) : null;
+    let attachmentType = null;
+    if (attachmentUrl) {
+      // Only media this same user uploaded can be attached (stops pointing a chat at someone else's file).
+      attachmentType = await ownsMedia(attachmentUrl, req.user.id);
+      if (!attachmentType) return res.status(400).json({ message: 'That attachment is not available. Please upload it again.' });
+    }
+    if (!text && !attachmentUrl) return res.status(400).json({ message: 'Message cannot be empty.' });
     if (text.length > 1000) return res.status(400).json({ message: 'Message is too long (max 1000 characters).' });
 
     const [result] = await pool.query(
-      'INSERT INTO booking_messages (booking_id, sender_id, message) VALUES (?, ?, ?)',
-      [booking.id, req.user.id, text]
+      'INSERT INTO booking_messages (booking_id, sender_id, message, attachment_url, attachment_type) VALUES (?, ?, ?, ?, ?)',
+      [booking.id, req.user.id, text, attachmentUrl, attachmentType]
     );
 
     const recipientId = req.user.id === booking.customer_id ? booking.plumber_id : booking.customer_id;
-    const preview = text.length > 80 ? `${text.slice(0, 80)}…` : text;
+    const preview = text ? (text.length > 80 ? `${text.slice(0, 80)}…` : text) : (attachmentType === 'video' ? '🎥 Sent a video' : '📷 Sent a photo');
     await createNotification(recipientId, 'New message', preview);
     await sendPush(pool, recipientId, { title: 'New message on your booking', body: preview, url: '/' });
 
@@ -66,6 +77,7 @@ async function sendMessage(req, res, next) {
 // a proper chat-style inbox instead of digging through individual bookings.
 async function listConversations(req, res, next) {
   try {
+    await ensureChatMedia();
     const userId = req.user.id;
     const [rows] = await pool.query(
       `SELECT
@@ -74,7 +86,7 @@ async function listConversations(req, res, next) {
          s.name AS service_name,
          CASE WHEN b.customer_id = ? THEN b.plumber_id ELSE b.customer_id END AS other_user_id,
          CASE WHEN b.customer_id = ? THEN pu.name ELSE cu.name END AS other_user_name,
-         lm.message AS last_message,
+         CASE WHEN lm.message = '' AND lm.attachment_type = 'video' THEN '🎥 Video' WHEN lm.message = '' AND lm.attachment_type = 'image' THEN '📷 Photo' ELSE lm.message END AS last_message,
          lm.created_at AS last_message_at,
          lm.sender_id AS last_sender_id,
          (SELECT COUNT(*) FROM booking_messages bm2
@@ -84,7 +96,7 @@ async function listConversations(req, res, next) {
        LEFT JOIN users pu ON pu.id = b.plumber_id
        LEFT JOIN services s ON s.id = b.service_id
        LEFT JOIN (
-         SELECT bm.booking_id, bm.message, bm.created_at, bm.sender_id
+         SELECT bm.booking_id, bm.message, bm.created_at, bm.sender_id, bm.attachment_type
          FROM booking_messages bm
          INNER JOIN (SELECT booking_id, MAX(id) AS max_id FROM booking_messages GROUP BY booking_id) latest
            ON latest.booking_id = bm.booking_id AND latest.max_id = bm.id
