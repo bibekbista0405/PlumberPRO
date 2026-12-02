@@ -16,6 +16,13 @@ const run = (cmd, args, cwd = root) => {
 };
 const stop = (lines) => { console.error(`\n${lines.join('\n')}\n`); process.exit(1); };
 
+// ---- 0. Dependencies: a new project copy can need `npm install` (the build then silently misses plugins) ----
+{
+  const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
+  const missing = Object.keys({ ...pkg.dependencies, ...pkg.devDependencies }).filter((d) => !existsSync(join(root, 'node_modules', ...d.split('/'), 'package.json')));
+  if (missing.length) { console.log(`Installing missing packages: ${missing.join(', ')}`); run('npm', ['install']); }
+}
+
 // ---- 1. JDK ----
 {
   const r = spawnSync('java', ['-version'], { encoding: 'utf8', shell: win });

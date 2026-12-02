@@ -7,6 +7,7 @@
     "build:web": "node scripts/build-web.mjs",
     "sync": "npm run build:web && npx cap sync android",
     "apk": "node scripts/apk.mjs",
+    "apk:install": "node scripts/install.mjs",
     "open": "npx cap open android",
     "dev": "vite --config mobile-ui/vite.config.js",
     "ota": "node scripts/ota.mjs"
