@@ -25,6 +25,14 @@
         "sound",
         "alert"
       ]
+    },
+    "CapacitorUpdater": {
+      "autoUpdate": "off",
+      "statsUrl": "",
+      "updateUrl": "",
+      "appReadyTimeout": 15000,
+      "responseTimeout": 30,
+      "resetWhenUpdate": true
     }
   }
 }

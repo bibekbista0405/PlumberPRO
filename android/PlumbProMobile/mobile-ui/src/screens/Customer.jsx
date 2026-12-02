@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { PendingReviewCard } from './Reviews';
 import { motion } from 'framer-motion';
 import Icon from '../ui/Icon';
-import { Screen, Avatar, Counter, CardSkeleton, Skeleton, Segmented, Empty, Button, StatusPill, stagger, rise, softSpring } from '../ui/kit';
+import { Screen, Avatar, Counter, CardSkeleton, Skeleton, ServiceArt, Segmented, Empty, Button, StatusPill, stagger, rise, softSpring } from '../ui/kit';
 import { Waves, EmptyArt } from '../ui/art';
 import { PlumberRow, LocationSheet } from '../ui/shared';
 import { useAuth, useGeo } from '../state/app';
@@ -107,9 +107,9 @@ export function Home() {
           <motion.div variants={rise} className="section"><h2>Services</h2></motion.div>
           <motion.div variants={rise} className="hscroll">
             {services.loading ? [0, 1, 2, 3].map((i) => <Skeleton key={i} w={118} h={116} r={22} />) : (services.data?.services || []).map((s) => (
-              <motion.button whileTap={{ scale: .95 }} key={s.id} className="card" onClick={() => nav.push('BookingFlow', { serviceId: s.id })} style={{ width: 122, padding: '14px 12px', textAlign: 'left' }}>
-                <span style={{ fontSize: 30, display: 'block' }}>{s.icon || '🔧'}</span>
-                <b style={{ display: 'block', marginTop: 8, fontSize: 13.5, lineHeight: 1.2, letterSpacing: '-.01em', minHeight: 32 }}>{s.name}</b>
+              <motion.button whileTap={{ scale: .95 }} key={s.id} className="card" onClick={() => nav.push('BookingFlow', { serviceId: s.id })} style={{ width: 136, padding: '8px 8px 12px', textAlign: 'left' }}>
+                <ServiceArt s={s} h={66} />
+                <b style={{ display: 'block', marginTop: 8, fontSize: 13.5, lineHeight: 1.2, letterSpacing: '-.01em', minHeight: 32, padding: '0 4px' }}>{s.name}</b>
                 {settings.show_service_prices && !s.is_negotiable && Number(s.price) > 0 && <span className="sub" style={{ fontSize: 12 }}>from {Number(s.price).toLocaleString()}</span>}
               </motion.button>))}
           </motion.div>

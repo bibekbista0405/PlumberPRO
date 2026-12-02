@@ -157,3 +157,17 @@ html[data-lite] .layer.pushed{box-shadow:none}
 /* bottom sheets render above the tab bar and every pushed screen */
 #overlay-root{position:fixed;left:0;right:0;top:0;bottom:var(--kb,0px);z-index:150;pointer-events:none}
 #overlay-root .scrim,#overlay-root .sheet{pointer-events:auto}
+
+/* ---- performance tiers (see lib/perf.js) ---- */
+html[data-perf=mid] .tabbar,html[data-perf=mid] .hdr-bg,html[data-perf=mid] .bottom-bar{backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+html[data-perf=mid] .bubble,html[data-perf=mid] .waves .w1{animation:none}
+html[data-perf=low] .card,html[data-perf=low] .btn,html[data-perf=low] .tabbar,html[data-perf=low] .sheet,html[data-perf=low] .toast,html[data-perf=low] .icon-btn.solid,html[data-perf=low] .seg .seg-pill{box-shadow:none}
+html[data-perf=low] .waves .w2,html[data-perf=low] .waves .w3,html[data-perf=low] .blob::before,html[data-perf=low] .blob svg,html[data-perf=low] .pulse-ring,html[data-perf=low] .flow i::after,html[data-perf=low] .skel::after{animation:none}
+html[data-perf=low] .skel{opacity:.7}
+html[data-perf=low] .layer.pushed{will-change:auto}
+html[data-perf=low] .scrim{background:rgba(3,14,11,.6)}
+html[data-perf=low] .tabbar{border:1px solid var(--line)}
+html[data-perf=low] .tab-blob{transition:none}
+html[data-perf=low] img{image-rendering:auto}
+/* long lists: skip layout/paint work for rows that are off-screen */
+.scroll .card{content-visibility:auto;contain-intrinsic-size:auto 96px}

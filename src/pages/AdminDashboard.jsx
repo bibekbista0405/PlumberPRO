@@ -14,12 +14,12 @@ import {
   createPlumber,
   getAnalytics,
 } from '../api/adminApi';
-import { getAllServices, createService, updateService, deleteService } from '../api/serviceApi';
+import { getAllServices, createService, updateService, deleteService, uploadServiceImage, removeServiceImage } from '../api/serviceApi';
 import { getReports, updateReport, REPORT_REASONS } from '../api/reportApi';
 import { getAllFeedback, updateFeedbackStatus } from '../api/feedbackApi';
 import { updateSettings } from '../api/settingsApi';
 
-import ServiceIcon from '../components/ServiceIcon';
+import { serviceArtSrc } from '../utils/serviceArt';
 import Icon from '../components/Icon';
 import Stars from '../components/Stars';
 import NotificationBell from '../components/NotificationBell';
@@ -88,7 +88,7 @@ const ROLE_FILTERS = [
   ['customer', 'Customers'],
 ];
 
-const EMPTY_SERVICE_FORM = { name: '', description: '', price: '', is_negotiable: false, icon: '' };
+const EMPTY_SERVICE_FORM = { name: '', description: '', price: '', is_negotiable: false, icon: '', imageFile: null, removeImage: false };
 
 const reasonLabel = (value) => REPORT_REASONS.find((r) => r.value === value)?.label || value;
 
@@ -330,10 +330,18 @@ function AdminDashboard() {
   const saveService = async (e) => {
     e.preventDefault();
     try {
+      const { imageFile, removeImage, ...fields } = serviceForm;
+      let saved;
       if (editingService) {
-        await updateService(editingService.id, serviceForm);
+        saved = (await updateService(editingService.id, fields)).service;
       } else {
-        await createService(serviceForm);
+        saved = (await createService(fields)).service;
+      }
+      // The text is already saved at this point, so an image problem is reported without losing it.
+      if (saved && imageFile) {
+        try { await uploadServiceImage(saved.id, imageFile); } catch (imgErr) { setError(`Service saved, but the image was not uploaded: ${imgErr.message}`); }
+      } else if (saved && removeImage) {
+        try { await removeServiceImage(saved.id); } catch (imgErr) { setError(`Service saved, but the image was not removed: ${imgErr.message}`); }
       }
       setEditingService(null);
       setServiceForm(EMPTY_SERVICE_FORM);
@@ -1060,6 +1068,19 @@ function ServicesTab({ services, form, onFormChange, editingService, onSubmit, o
             Negotiable — price agreed at the job, no fixed number
           </label>
           <input className="wide-field" placeholder="Description" value={form.description} onChange={(e) => onFormChange({ ...form, description: e.target.value })} required />
+          <div className="wide-field service-image-field">
+            <img alt="" src={form.imageFile ? URL.createObjectURL(form.imageFile) : serviceArtSrc(form.removeImage ? { name: form.name } : (editingService || { name: form.name }))} />
+            <div>
+              <label className="table-btn">
+                {form.imageFile ? 'Change image' : 'Upload image'}
+                <input type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={(e) => onFormChange({ ...form, imageFile: e.target.files[0] || null, removeImage: false })} />
+              </label>
+              {(form.imageFile || (editingService && editingService.image_url && !form.removeImage)) && (
+                <button type="button" className="table-btn danger" onClick={() => onFormChange({ ...form, imageFile: null, removeImage: true })}>Use default artwork</button>
+              )}
+              <small>Optional. Without an upload, matching artwork is chosen from the service name.</small>
+            </div>
+          </div>
           <button className="primary-action">{editingService ? 'Save changes' : 'Add service'}</button>
           {editingService && <button type="button" className="secondary-action" onClick={onCancelEdit}>Cancel</button>}
         </form>
@@ -1074,7 +1095,7 @@ function ServicesTab({ services, form, onFormChange, editingService, onSubmit, o
             <tbody>
               {services.length === 0 ? <EmptyRow cols={5} /> : services.map((s) => (
                 <tr key={s.id}>
-                  <td><div className="service-cell"><ServiceIcon name={s.name} size={17} /><strong>{s.name}</strong></div></td>
+                  <td><div className="service-cell"><img className="service-thumb" alt="" src={serviceArtSrc(s)} /><strong>{s.name}</strong></div></td>
                   <td className="description-cell">{s.description}</td>
                   <td>{s.is_negotiable ? <span className="negotiable-pill">Negotiable at the job</span> : `NPR ${Number(s.price || 0).toLocaleString()}`}</td>
                   <td><span className={`status status-${s.status}`}>{s.status}</span></td>

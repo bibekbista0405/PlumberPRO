@@ -4,7 +4,7 @@ const { pool } = require('../config/db');
 // (database-migration-v11-media-reviews.sql contains the same statements).
 let chat = null; let booking = null; let reviews = null;
 const once = (cache, fn) => { if (!cache.p) cache.p = fn().catch((e) => { cache.p = null; throw e; }); return cache.p; };
-const c1 = {}; const c2 = {}; const c3 = {};
+const c1 = {}; const c2 = {}; const c3 = {}; const c4 = {};
 
 const ensureChatMedia = () => once(c1, async () => {
   await pool.query(`CREATE TABLE IF NOT EXISTS booking_messages (
@@ -29,4 +29,8 @@ const ensureCustomerReviews = () => once(c3, async () => {
     comment TEXT DEFAULT '', created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)`);
 });
 
-module.exports = { ensureChatMedia, ensureBookingMedia, ensureCustomerReviews };
+const ensureServiceImages = () => once(c4, async () => {
+  await pool.query("ALTER TABLE services ADD COLUMN IF NOT EXISTS image_url VARCHAR(255) DEFAULT NULL");
+});
+
+module.exports = { ensureChatMedia, ensureBookingMedia, ensureCustomerReviews, ensureServiceImages };

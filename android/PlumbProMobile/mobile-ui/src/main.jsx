@@ -3,11 +3,12 @@ import { createRoot } from 'react-dom/client';
 import './styles/global.css';
 import './styles/art.css';
 import App from './App';
+import { initPerf } from './lib/perf';
+import { markReady } from './lib/updates';
 
-// Weaker phones (few cores / little RAM) get a lighter look: no live blur, fewer decorative loops.
-try {
-  const weak = (navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 4) || (navigator.deviceMemory && navigator.deviceMemory <= 3);
-  if (weak) document.documentElement.setAttribute('data-lite', '');
-} catch { /* ignore */ }
+initPerf();
 
 createRoot(document.getElementById('root')).render(<App />);
+
+// The UI is up: confirm this bundle works so an over-the-air update is kept (otherwise the plugin rolls back).
+setTimeout(markReady, 1200);

@@ -13,6 +13,8 @@ import { ReviewFlow } from './Reviews';
 import { enqueue, isOfflineError, queuedFor } from '../lib/outbox';
 import { MediaSheet, MediaView, UploadPill, videoProblem } from '../ui/media';
 import { haptic } from '../lib/native';
+import { usePerf, setPerfMode } from '../lib/perf';
+import { checkForUpdate, getUpdateStatus, onUpdateStatus, otaEnabled, runningVersion } from '../lib/updates';
 import { soundEnabled, setSoundEnabled, playChime } from '../lib/alerts';
 import { pushStatus, enablePush, pushAvailable } from '../lib/push';
 import { STATUS, TRACK, fmtDate, fmtTime, timeAgo, isActive } from '../lib/format';
@@ -335,7 +337,7 @@ export function ProfileTab() {
   const prof = useData(isPlumber ? 'myprofile' : null, api.myProfile, { enabled: isPlumber });
   const [out, setOut] = useState(false); const [about, setAbout] = useState(false); const [busy, setBusy] = useState(false);
   const fileRef = useRef(null); const camRef = useRef(null); const [photoSheet, setPhotoSheet] = useState(false);
-  const [push, setPush] = useState('unavailable'); const [snd, setSnd] = useState(soundEnabled());
+  const [push, setPush] = useState('unavailable'); const [snd, setSnd] = useState(soundEnabled()); const perf = usePerf(); const [upd, setUpd] = useState(getUpdateStatus()); useEffect(() => onUpdateStatus(setUpd), []);
   useEffect(() => { pushStatus().then(setPush); }, []);
   const photo = isPlumber ? prof.data?.profile?.photo_url : user.photo_url;
   const changePhoto = async (file) => {
@@ -374,6 +376,8 @@ export function ProfileTab() {
           {isPlumber && <Row icon="edit" label="Edit profile & service area" sub="Photo, bio, experience, radius" onClick={() => nav.push('EditProfile')} />}
           <Row icon="bell" label="Notifications" onClick={() => nav.push('Notifications')} />
           {pushAvailable && <Row icon="bell" label="Push alerts" sub={push === 'granted' ? 'On: you’ll be alerted about jobs and messages' : push === 'denied' ? 'Blocked. Enable in Android Settings > Apps > PlumbPro' : 'Tap to turn on'} right={<span className={`pill ${push === 'granted' ? 'green' : 'gray'}`}>{push === 'granted' ? 'On' : 'Off'}</span>} onClick={async () => { if (push === 'granted') return; const r = await enablePush(); setPush(r); toast(r === 'granted' ? 'Push alerts are on' : 'Turn them on in Android Settings', r === 'granted' ? 'success' : 'info'); }} />}
+          <Row icon="info" label="App version" sub={`${typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : ''}${runningVersion().version.includes('-ota.') ? ` · patch ${runningVersion().version.split('-ota.')[1]}` : ''} · ${upd.message || (otaEnabled() ? 'Tap to check for updates' : 'Updates through the installed app')}`} right={<span className={`pill ${upd.state === 'ready' || upd.apk ? 'green' : 'gray'}`}>{upd.state === 'checking' || upd.state === 'downloading' ? '…' : upd.state === 'ready' ? 'Ready' : upd.apk ? 'New' : 'Check'}</span>} onClick={() => checkForUpdate({ force: true }).then((s) => toast(s.message || 'Checked.'))} />
+          <Row icon="clock" label="Performance" sub={perf.mode === 'auto' ? `Auto (adapts to your phone, now ${perf.effective})` : perf.mode === 'high' ? 'Smooth: full animations and effects' : 'Light: fastest on older phones'} right={<span className="pill gray">{perf.mode === 'auto' ? 'Auto' : perf.mode === 'high' ? 'Smooth' : 'Light'}</span>} onClick={() => setPerfMode(perf.mode === 'auto' ? 'low' : perf.mode === 'low' ? 'high' : 'auto')} />
           <Row icon="bell" label="Alert sound" sub="Chime and vibration for new jobs and messages" right={<span className={`pill ${snd ? 'green' : 'gray'}`}>{snd ? 'On' : 'Off'}</span>} onClick={() => { const n = !snd; setSnd(n); setSoundEnabled(n); if (n) playChime(); }} />
           {!isPlumber && <Row icon="calendar" label="My bookings" onClick={() => nav.setTab('bookings')} />}
           {!isPlumber && <Row icon="pin" label="Saved location" sub={geo.geo ? geo.geo.label : 'Not set'} onClick={() => { geo.detect().then(() => toast('Location updated', 'success')).catch((e) => toast(e.message, 'error')); }} />}
@@ -397,7 +401,7 @@ export function ProfileTab() {
           {!isPlumber && photo && <Button variant="ghost" onClick={removePhoto}>Remove photo</Button>}
         </div>
       </Sheet>
-      <Sheet open={about} onClose={() => setAbout(false)} title="PlumbPro"><p className="sub" style={{ lineHeight: 1.55, marginBottom: 12 }}>Find verified plumbers near you, book a visit, chat and follow the job until it’s done.</p><p className="sub">App version 1.2.0 · UI build {typeof __BUILD__ !== 'undefined' ? __BUILD__ : 'dev'}</p></Sheet>
+      <Sheet open={about} onClose={() => setAbout(false)} title="PlumbPro"><p className="sub" style={{ lineHeight: 1.55, marginBottom: 12 }}>Find verified plumbers near you, book a visit, chat and follow the job until it’s done.</p><p className="sub">App version {typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : ''} · UI build {typeof __BUILD__ !== 'undefined' ? __BUILD__ : 'dev'}</p></Sheet>
     </Screen>
   );
 }

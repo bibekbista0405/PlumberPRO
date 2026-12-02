@@ -1,3 +1,4 @@
+import { sampleTransition } from '../lib/perf';
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { onBackButton, haptic } from '../lib/native';
 
@@ -12,11 +13,11 @@ export function NavProvider({ children, homeTab = 'home' }) {
   const handlers = useRef([]);
   const home = useRef(homeTab); home.current = homeTab;
 
-  const push = useCallback((name, props = {}) => { setDir('push'); setStack((s) => [...s, { key: ++uid, name, props }]); }, []);
+  const push = useCallback((name, props = {}) => { sampleTransition(); setDir('push'); setStack((s) => [...s, { key: ++uid, name, props }]); }, []);
   const pop = useCallback(() => { setDir('pop'); setStack((s) => s.slice(0, -1)); }, []);
   const replace = useCallback((name, props = {}) => { setDir('push'); setStack((s) => [...s.slice(0, -1), { key: ++uid, name, props }]); }, []);
   const reset = useCallback(() => { setDir('pop'); setStack([]); }, []);
-  const setTab = useCallback((t) => { setTabState((cur) => { if (cur !== t) haptic.select(); return t; }); setStack([]); }, []);
+  const setTab = useCallback((t) => { sampleTransition(); setTabState((cur) => { if (cur !== t) haptic.select(); return t; }); setStack([]); }, []);
 
   const stackRef = useRef(stack); stackRef.current = stack;
   const tabRef = useRef(tab); tabRef.current = tab;

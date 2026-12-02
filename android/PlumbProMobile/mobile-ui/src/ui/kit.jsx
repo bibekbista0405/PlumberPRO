@@ -4,6 +4,7 @@ import { motion, AnimatePresence, animate, useMotionValue, useTransform, useDrag
 import Icon from './Icon';
 import { haptic } from '../lib/native';
 import { assetUrl } from '../lib/api';
+import { serviceArtSrc } from '../lib/serviceArt';
 import { initials, STATUS } from '../lib/format';
 import { useBackHandler } from '../state/nav';
 
@@ -48,6 +49,12 @@ export function Stars({ value = 0, size = 14 }) {
 
 export const StatusPill = ({ status }) => { const s = STATUS[status] || { label: status, tone: 'gray' }; return <span className={`pill ${s.tone}`}>{s.label}</span>; };
 
+export function ServiceArt({ s, h = 64 }) {
+  const [bad, setBad] = React.useState(false);
+  const src = bad ? serviceArtSrc({ name: s.name }) : serviceArtSrc(s);
+  return <img src={src} alt="" loading="lazy" decoding="async" draggable="false" onError={() => { if (!bad) setBad(true); }}
+    style={{ display: 'block', width: '100%', height: h, objectFit: 'cover', borderRadius: 14, background: 'var(--surface-2, #eef3f2)' }} />;
+}
 export function Skeleton({ w = '100%', h = 16, r = 12, style }) { return <div className="skel" style={{ width: w, height: h, borderRadius: r, ...style }} />; }
 export function CardSkeleton() {
   return <div className="card" style={{ padding: 16, display: 'flex', gap: 12, marginBottom: 12 }}><Skeleton w={52} h={52} r={26} /><div style={{ flex: 1, display: 'grid', gap: 9 }}><Skeleton w="60%" h={16} /><Skeleton w="85%" h={12} /><Skeleton w="40%" h={12} /></div></div>;

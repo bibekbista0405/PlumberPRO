@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { AnimatePresence, MotionConfig } from 'framer-motion';
+import { usePerf } from './lib/perf';
 import { ThemeProvider, ToastProvider, AuthProvider, GeoProvider, useAuth } from './state/app';
 import { NavProvider } from './state/nav';
 import { Splash, Onboarding } from './screens/Intro';
@@ -30,6 +31,8 @@ function Root() {
   );
 }
 
+function PerfMotion({ children }) { const p = usePerf(); return <MotionConfig reducedMotion={p.effective === 'low' ? 'always' : 'user'}>{children}</MotionConfig>; }
+
 export default function App() {
-  return <MotionConfig reducedMotion="user"><Boundary><ThemeProvider><ToastProvider><AuthProvider><GeoProvider><Root /></GeoProvider></AuthProvider></ToastProvider></ThemeProvider></Boundary></MotionConfig>;
+  return <PerfMotion><Boundary><ThemeProvider><ToastProvider><AuthProvider><GeoProvider><Root /></GeoProvider></AuthProvider></ToastProvider></ThemeProvider></Boundary></PerfMotion>;
 }

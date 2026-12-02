@@ -1,5 +1,7 @@
 const { pool } = require('../config/db');
 const { sanitizeFields } = require('../utils/sanitize');
+const { saveImage, deleteByUrl } = require('../utils/imageStore');
+const { ensureServiceImages } = require('../utils/featureSchema');
 
 async function listServices(req, res, next) {
   try {
@@ -44,4 +46,32 @@ async function deleteService(req, res, next) {
   try { await pool.query('UPDATE services SET status = ? WHERE id = ?', ['inactive', req.params.id]); res.json({ message: 'Service disabled.' }); } catch (err) { next(err); }
 }
 
-module.exports = { listServices, listAllServices, createService, updateService, deleteService };
+// Admin-uploaded artwork for a service. The websites and the app fall back to bundled
+// illustrations when image_url is empty, so this is optional.
+async function uploadServiceImage(req, res, next) {
+  try {
+    if (!req.file) return res.status(400).json({ message: 'Choose an image to upload.' });
+    await ensureServiceImages();
+    const [found] = await pool.query('SELECT id, image_url FROM services WHERE id = ?', [req.params.id]);
+    if (!found.length) return res.status(404).json({ message: 'Service not found.' });
+    const url = await saveImage(req.file, 'service', Number(req.params.id));
+    await pool.query('UPDATE services SET image_url = ? WHERE id = ?', [url, req.params.id]);
+    await deleteByUrl(found[0].image_url);
+    const [rows] = await pool.query('SELECT * FROM services WHERE id = ?', [req.params.id]);
+    res.json({ service: rows[0] });
+  } catch (err) { next(err); }
+}
+
+async function removeServiceImage(req, res, next) {
+  try {
+    await ensureServiceImages();
+    const [found] = await pool.query('SELECT id, image_url FROM services WHERE id = ?', [req.params.id]);
+    if (!found.length) return res.status(404).json({ message: 'Service not found.' });
+    await pool.query('UPDATE services SET image_url = NULL WHERE id = ?', [req.params.id]);
+    await deleteByUrl(found[0].image_url);
+    const [rows] = await pool.query('SELECT * FROM services WHERE id = ?', [req.params.id]);
+    res.json({ service: rows[0] });
+  } catch (err) { next(err); }
+}
+
+module.exports = { listServices, listAllServices, createService, updateService, deleteService, uploadServiceImage, removeServiceImage };

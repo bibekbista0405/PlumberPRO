@@ -44,13 +44,17 @@ if (/YOUR-?(REAL-?)?BACKEND|your-backend\.vercel\.app/i.test(apiUrl)) {
   process.exit(1);
 }
 
+const otaUrl = (process.env.OTA_BASE_URL || readEnvFile().OTA_BASE_URL || '').trim().replace(/\/+$/, '');
+if (otaUrl && !/^https:\/\//i.test(otaUrl)) { console.error(`OTA_BASE_URL must start with https:// (got "${otaUrl}").`); process.exit(1); }
+console.log(otaUrl ? `Over-the-air updates: ON (${otaUrl}/ota/android/latest.json)` : 'Over-the-air updates: OFF (add OTA_BASE_URL=https://your-website to .env.mobile; see OTA_UPDATES.md)');
+
 const servicesFile = resolve(mobileDir, 'android/app/google-services.json');
 const pushOn = existsSync(servicesFile) && readFileSync(servicesFile, 'utf8').trim().length > 20;
 console.log(pushOn ? 'Push notifications: ON (google-services.json found)' : 'Push notifications: OFF (add android/app/google-services.json to enable; see PUSH_SETUP.md)');
 console.log(`Building the PlumbPro mobile UI (API: ${apiUrl})`);
 const r = spawnSync('npx', ['vite', 'build', '--config', 'mobile-ui/vite.config.js'], {
   cwd: mobileDir, stdio: 'inherit', shell: process.platform === 'win32',
-  env: { ...process.env, MOBILE_API_URL: apiUrl, MOBILE_PUSH: pushOn ? '1' : '0' },
+  env: { ...process.env, MOBILE_API_URL: apiUrl, MOBILE_PUSH: pushOn ? '1' : '0', MOBILE_OTA_URL: otaUrl },
 });
 if (r.status !== 0) process.exit(r.status || 1);
 console.log('Mobile UI ready in android/PlumbProMobile/www');

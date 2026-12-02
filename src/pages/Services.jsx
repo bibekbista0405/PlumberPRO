@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 import '../styles/ServicesPage.css';
 import { getServices } from '../api/serviceApi';
 import ServiceIcon from '../components/ServiceIcon';
+import { serviceArtSrc } from '../utils/serviceArt';
 import { useSEO } from '../hooks/useSEO';
 
 function Services() {
@@ -23,7 +24,10 @@ function Services() {
       <div className="services-container">
         {loading ? <p>Loading services…</p> : services.map(s => (
           <div className="service-box" key={s.id}>
-            <div className="icon"><ServiceIcon name={s.name} size={26} /></div>
+            <div className="service-media">
+              <img src={serviceArtSrc(s)} alt={s.name} loading="lazy" decoding="async" width="640" height="400" />
+              <span className="service-badge"><ServiceIcon name={s.name} size={18} /></span>
+            </div>
             <h3>{s.name}</h3>
             <p>{s.description}</p>
             {showServicePrices && <strong>{s.is_negotiable ? 'Negotiable at the job' : `NPR ${Number(s.price).toLocaleString()}`}</strong>}

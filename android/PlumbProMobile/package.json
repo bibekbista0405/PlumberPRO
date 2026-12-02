@@ -8,26 +8,29 @@
     "sync": "npm run build:web && npx cap sync android",
     "apk": "node scripts/apk.mjs",
     "open": "npx cap open android",
-    "dev": "vite --config mobile-ui/vite.config.js"
+    "dev": "vite --config mobile-ui/vite.config.js",
+    "ota": "node scripts/ota.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^8.6.3",
     "@capacitor/app": "^8.1.2",
     "@capacitor/core": "^8.6.3",
+    "@capacitor/geolocation": "^8.2.6",
+    "@capacitor/haptics": "^8.0.2",
+    "@capacitor/keyboard": "^8.0.6",
+    "@capacitor/local-notifications": "^8.3.1",
+    "@capacitor/push-notifications": "^8.1.3",
     "@capacitor/splash-screen": "^8.0.2",
     "@capacitor/status-bar": "^8.0.4",
-    "@capacitor/haptics": "^8.0.2",
-    "@capacitor/geolocation": "^8.2.6",
+    "@capgo/capacitor-updater": "^8.54.2",
+    "adm-zip": "^0.6.1",
     "framer-motion": "11.18.2",
     "react": "18.3.1",
-    "react-dom": "18.3.1",
-    "@capacitor/keyboard": "^8.0.6",
-    "@capacitor/push-notifications": "^8.1.3",
-    "@capacitor/local-notifications": "^8.3.1"
+    "react-dom": "18.3.1"
   },
   "devDependencies": {
     "@capacitor/cli": "^8.6.3",
-    "vite": "5.4.21",
-    "@vitejs/plugin-react": "4.3.4"
+    "@vitejs/plugin-react": "4.3.4",
+    "vite": "5.4.21"
   }
 }

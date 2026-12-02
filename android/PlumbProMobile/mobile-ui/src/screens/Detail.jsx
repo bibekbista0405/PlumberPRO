@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import Icon from '../ui/Icon';
-import { Screen, Avatar, Button, Stars, Counter, Field, Skeleton, Empty, stagger, rise, softSpring } from '../ui/kit';
+import { Screen, Avatar, Button, Stars, Counter, Field, Skeleton, ServiceArt, Empty, stagger, rise, softSpring } from '../ui/kit';
 import { Bubbles, EmptyArt, SuccessBurst } from '../ui/art';
 import { useAuth, useGeo, useToast } from '../state/app';
 import { useGate } from '../ui/guest';
@@ -186,9 +186,9 @@ export function BookingFlow({ serviceId, plumber: preset, asap, pop, replace }) 
             {step === 0 && (services.loading ? <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>{[0, 1, 2, 3].map((i) => <Skeleton key={i} h={110} r={22} />)}</div> :
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
                 {(services.data?.services || []).map((s) => { const on = f.service === s.id; return (
-                  <motion.button whileTap={{ scale: .96 }} key={s.id} onClick={() => { haptic.select(); set('service')(s.id); }} className="card" style={{ padding: 14, textAlign: 'left', borderColor: on ? 'var(--primary)' : undefined, boxShadow: on ? '0 0 0 3px color-mix(in srgb,var(--primary) 20%,transparent)' : undefined, position: 'relative', minHeight: 112 }}>
-                    <span style={{ fontSize: 30 }}>{s.icon || '🔧'}</span>
-                    <b style={{ display: 'block', marginTop: 6, fontSize: 14, lineHeight: 1.2 }}>{s.name}</b>
+                  <motion.button whileTap={{ scale: .96 }} key={s.id} onClick={() => { haptic.select(); set('service')(s.id); }} className="card" style={{ padding: 8, textAlign: 'left', borderColor: on ? 'var(--primary)' : undefined, boxShadow: on ? '0 0 0 3px color-mix(in srgb,var(--primary) 20%,transparent)' : undefined, position: 'relative', minHeight: 112 }}>
+                    <ServiceArt s={s} h={64} />
+                    <b style={{ display: 'block', marginTop: 6, fontSize: 14, lineHeight: 1.2, padding: '0 4px' }}>{s.name}</b>
                     {settings.show_service_prices && !s.is_negotiable && Number(s.price) > 0 && <span className="sub" style={{ fontSize: 12 }}>from {Number(s.price).toLocaleString()}</span>}
                     {on && <motion.span initial={{ scale: 0 }} animate={{ scale: 1 }} style={{ position: 'absolute', top: 10, right: 10, width: 24, height: 24, borderRadius: 12, background: 'var(--primary)', color: '#fff', display: 'grid', placeItems: 'center' }}><Icon name="check" size={14} stroke={3} /></motion.span>}
                   </motion.button>); })}

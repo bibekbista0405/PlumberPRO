@@ -1,5 +1,6 @@
 const express = require('express');
-const { listServices, listAllServices, createService, updateService, deleteService } = require('../controllers/services');
+const { listServices, listAllServices, createService, updateService, deleteService, uploadServiceImage, removeServiceImage } = require('../controllers/services');
+const { photoUpload } = require('../middleware/upload');
 const { authenticate, authorize } = require('../middleware/auth');
 const router = express.Router();
 router.get('/', listServices);
@@ -7,4 +8,6 @@ router.get('/admin/all', authenticate, authorize('admin'), listAllServices);
 router.post('/', authenticate, authorize('admin'), createService);
 router.patch('/:id', authenticate, authorize('admin'), updateService);
 router.delete('/:id', authenticate, authorize('admin'), deleteService);
+router.post('/:id/image', authenticate, authorize('admin'), photoUpload.single('photo'), uploadServiceImage);
+router.delete('/:id/image', authenticate, authorize('admin'), removeServiceImage);
 module.exports = router;

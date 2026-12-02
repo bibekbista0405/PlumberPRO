@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence, useDragControls, useMotionValue, animate } from 'framer-motion';
 import Icon from '../ui/Icon';
 import { Button, Screen } from '../ui/kit';
@@ -11,10 +11,17 @@ import { useToast } from '../state/app';
 import { api } from '../lib/api';
 import { Home, Explore, Bookings } from './Customer';
 import { Inbox, Chat, Notifications, BookingDetail, ProfileTab } from './Common';
-import { PlumberDetail, BookingFlow } from './Detail';
-import { PlumberHome, PlumberJobs, EditProfile } from './PlumberApp';
+// Heavier screens load on demand so the app starts faster on older phones.
+const lazyNamed = (loader, name) => lazy(() => loader().then((m) => ({ default: m[name] })));
+const PlumberDetail = lazyNamed(() => import('./Detail'), 'PlumberDetail');
+const BookingFlow = lazyNamed(() => import('./Detail'), 'BookingFlow');
+const PlumberHome = lazyNamed(() => import('./PlumberApp'), 'PlumberHome');
+const PlumberJobs = lazyNamed(() => import('./PlumberApp'), 'PlumberJobs');
+const EditProfile = lazyNamed(() => import('./PlumberApp'), 'EditProfile');
+const Wait = () => <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center' }}><span className="spin" style={{ borderColor: 'var(--line)', borderTopColor: 'var(--primary)' }} /></div>;
 import Auth from './Auth';
 import { ReviewFlow } from './Reviews';
+import { startUpdates, onUpdateStatus, getUpdateStatus, applyNow } from '../lib/updates';
 import { alertUser, installAudioUnlock, localPermission, wireLocalTaps, playChime } from '../lib/alerts';
 import { pushStatus } from '../lib/push';
 import { GateProvider, LockedPanel, GuestProfile } from '../ui/guest';
@@ -46,7 +53,7 @@ function StackLayer({ item, index, top, count, onPop }) {
       style={{ zIndex: 50 + index }} drag={top ? 'x' : false} dragControls={controls} dragListener={false} dragConstraints={{ left: 0, right: 0 }} dragElastic={{ left: 0, right: 1 }} dragSnapToOrigin
       onDragEnd={(_, i) => { if (i.offset.x > 110 || i.velocity.x > 520) onPop(); }}>
       {top && <div className="edge" onPointerDown={(e) => controls.start(e)} />}
-      {(user || PUBLIC.has(item.name)) && <Boundary onBack={onPop}><Comp {...item.props} pop={onPop} replace={nav.replace} /></Boundary>}
+      {(user || PUBLIC.has(item.name)) && <Boundary onBack={onPop}><Suspense fallback={<Wait />}><Comp {...item.props} pop={onPop} replace={nav.replace} /></Suspense></Boundary>}
       {!top && <div style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,.18)', pointerEvents: 'none' }} />}
     </motion.div>
   );
@@ -95,6 +102,25 @@ function AlertsWatcher({ user }) {
           <span style={{ minWidth: 0 }}><b style={{ display: 'block', fontSize: 14.5 }}>{banner.title}</b><span className="sub" style={{ fontSize: 13, display: 'block', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{banner.body}</span></span>
         </motion.button>)}
     </AnimatePresence>);
+}
+
+// Update notices: "ready" (installs on next open, or now) and "new APK available".
+function UpdateBanner() {
+  const [st, setSt] = useState(getUpdateStatus()); const [hide, setHide] = useState(false);
+  useEffect(() => { startUpdates(); return onUpdateStatus((s) => { setSt(s); if (s.state === 'ready' || s.apk) setHide(false); }); }, []);
+  const apk = st.apk && (st.state === 'needs-apk' || st.apk);
+  const show = !hide && (st.state === 'ready' || st.state === 'needs-apk' || (st.apk && st.apk.url));
+  if (!show) return null;
+  return (
+    <motion.div initial={{ y: 80, opacity: 0 }} animate={{ y: 0, opacity: 1 }} style={{ position: 'absolute', left: 12, right: 12, bottom: 'calc(var(--sab) + 84px)', zIndex: 940, padding: 14, borderRadius: 18, background: 'var(--surface)', border: '1px solid var(--line)', boxShadow: '0 14px 36px rgba(0,0,0,.25)', pointerEvents: 'auto' }}>
+      <b style={{ display: 'block' }}>{st.state === 'ready' ? 'Update ready' : `PlumbPro ${apk?.versionName || ''} is available`}</b>
+      <span className="sub" style={{ fontSize: 13 }}>{st.state === 'ready' ? (st.bundle?.notes?.[0] || 'Improvements and fixes.') : (apk?.notes?.[0] || 'Install the new version to get the latest features.')}</span>
+      <div style={{ display: 'flex', gap: 10, marginTop: 10 }}>
+        {st.state === 'ready' ? <button className="btn" style={{ padding: '10px 16px' }} onClick={applyNow}>Restart now</button>
+          : <a className="btn" style={{ padding: '10px 16px', textDecoration: 'none' }} href={apk.url} target="_blank" rel="noreferrer">Download</a>}
+        <button className="btn ghost" style={{ padding: '10px 16px' }} onClick={() => setHide(true)}>Later</button>
+      </div>
+    </motion.div>);
 }
 
 // Asks once per finished booking (per device) for a rating, shortly after the app is opened or a booking completes.
@@ -153,7 +179,7 @@ export default function Shell({ openAuth }) {
     <div className="app" style={{ position: 'absolute' }}>
       <motion.div className="layer" animate={{ x: hasStack ? '-26%' : 0 }} transition={{ type: 'spring', stiffness: 380, damping: 40 }}>
         {tabs.map(([key, , , Comp]) => visited.current.has(key) && (
-          <motion.div key={`${group}-${key}`} className="layer" initial={false} animate={{ opacity: nav.tab === key ? 1 : 0, scale: nav.tab === key ? 1 : .985 }} transition={{ duration: .22 }} data-tab={key} style={{ pointerEvents: nav.tab === key ? 'auto' : 'none', visibility: nav.tab === key ? 'visible' : 'hidden' }}><Boundary><Comp /></Boundary></motion.div>))}
+          <motion.div key={`${group}-${key}`} className="layer" initial={false} animate={{ opacity: nav.tab === key ? 1 : 0, scale: nav.tab === key ? 1 : .985 }} transition={{ duration: .22 }} data-tab={key} style={{ pointerEvents: nav.tab === key ? 'auto' : 'none', visibility: nav.tab === key ? 'visible' : 'hidden' }}><Boundary><Suspense fallback={<Wait />}><Comp /></Suspense></Boundary></motion.div>))}
         <div className="tabbar" role="tablist">
           {tabs.map(([key, label, icon]) => {
             const on = nav.tab === key;
@@ -177,6 +203,7 @@ export default function Shell({ openAuth }) {
     </div>
     {user && <ReviewPrompt user={user} />}
     {user && <AlertsWatcher user={user} />}
+    <UpdateBanner />
     </GateProvider>
   );
 }

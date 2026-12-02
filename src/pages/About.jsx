@@ -5,8 +5,8 @@ import { useSEO } from '../hooks/useSEO';
 import Icon from '../components/Icon';
 
 const developers = [
-  { name: 'Anil Gupta', role: 'Co-Founder & Developer', focus: ['Product', 'Engineering'], bio: 'Anil works on PlumbPro\'s product and engineering, focused on making the booking and job-tracking experience clear for both customers and plumbers.' },
-  { name: 'Bibek Bista', role: 'Co-Founder & Developer', focus: ['Platform', 'Backend systems'], bio: 'Bibek works on PlumbPro\'s platform and backend systems, focused on keeping the marketplace reliable — real availability, real verification, real data.' },
+  { name: 'Anil Gupta', photo: '/team/anil.jpg', role: 'Co-Founder & Developer', focus: ['Product', 'Engineering'], bio: 'Anil works on PlumbPro\'s product and engineering, focused on making the booking and job-tracking experience clear for both customers and plumbers.' },
+  { name: 'Bibek Bista', photo: '/team/bibek.jpg', role: 'Co-Founder & Developer', focus: ['Platform', 'Backend systems'], bio: 'Bibek works on PlumbPro\'s platform and backend systems, focused on keeping the marketplace reliable — real availability, real verification, real data.' },
 ];
 
 const PILLARS = [
@@ -108,14 +108,20 @@ function About() {
         <p>PlumbPro is designed and built by two students as a real, working product — not a class exercise left unfinished.</p>
       </div>
       <div className="ab-team-grid">
+        <span className="ab-team-link" aria-hidden="true"><b><img src="/plumbpro-mark.svg" alt="" /></b></span>
         {developers.map((dev, i) => (
           <TiltCard className="ab-dev" key={dev.name}>
             <div className="ab-dev-inner" style={{ '--d': `${i * 0.18}s` }}>
               <div className="ab-dev-glare" aria-hidden="true" />
-              <div className="ab-dev-avatar" aria-hidden="true">
-                <i className="ab-ring ab-ring-1" /><i className="ab-ring ab-ring-2" />
-                <span className="ab-sat ab-sat-1" /><span className="ab-sat ab-sat-2" />
-                <b>{dev.name.split(' ').map(n => n[0]).join('')}</b>
+              <div className="ab-dev-avatar">
+                <i className="ab-ring ab-ring-1" aria-hidden="true" /><i className="ab-ring ab-ring-2" aria-hidden="true" />
+                <span className="ab-sat ab-sat-1" aria-hidden="true" /><span className="ab-sat ab-sat-2" aria-hidden="true" />
+                <span className="ab-photo">
+                  <strong className="ab-initials" aria-hidden="true">{dev.name.split(' ').map(n => n[0]).join('')}</strong>
+                  <img src={dev.photo} alt={`${dev.name}, developer of PlumbPro`} width="640" height="640" loading="lazy" decoding="async" onError={e => { e.currentTarget.style.display = 'none'; }} />
+                  <svg className="ab-photo-wave" viewBox="0 0 200 40" preserveAspectRatio="none" aria-hidden="true"><path d="M0 20 Q25 4 50 20 T100 20 T150 20 T200 20 V40 H0Z" /></svg>
+                </span>
+                <span className="ab-valve" aria-hidden="true">0{i + 1}</span>
               </div>
               <h3>{dev.name}</h3>
               <span className="ab-dev-role">{dev.role}</span>
