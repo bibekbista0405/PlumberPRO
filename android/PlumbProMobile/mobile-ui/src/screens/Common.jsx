@@ -14,6 +14,7 @@ import { enqueue, isOfflineError, queuedFor } from '../lib/outbox';
 import { MediaSheet, MediaView, UploadPill, videoProblem } from '../ui/media';
 import { haptic } from '../lib/native';
 import { usePerf, setPerfMode } from '../lib/perf';
+import { useLang, setLang, LANGS } from '../lib/i18n';
 import { checkForUpdate, getUpdateStatus, onUpdateStatus, otaEnabled, runningVersion } from '../lib/updates';
 import { soundEnabled, setSoundEnabled, playChime } from '../lib/alerts';
 import { pushStatus, enablePush, pushAvailable } from '../lib/push';
@@ -29,8 +30,8 @@ export function Inbox() {
       <div style={{ padding: '0 18px' }}>
         {loading ? [0, 1, 2, 3].map((i) => <CardSkeleton key={i} />) : list.length ? <motion.div variants={stagger} initial="hidden" animate="show">
           {list.map((c) => (
-            <motion.button variants={rise} whileTap={{ scale: .98 }} key={c.booking_id} className="card" onClick={() => nav.push('Chat', { bookingId: c.booking_id, name: c.other_user_name, service: c.service_name })} style={{ width: '100%', display: 'flex', gap: 13, alignItems: 'center', padding: 14, marginBottom: 10, textAlign: 'left' }}>
-              <Avatar name={c.other_user_name} size={52} />
+            <motion.button variants={rise} whileTap={{ scale: .98 }} key={c.booking_id} className="card" onClick={() => nav.push('Chat', { bookingId: c.booking_id, name: c.other_user_name, photo: c.other_user_photo, service: c.service_name })} style={{ width: '100%', display: 'flex', gap: 13, alignItems: 'center', padding: 14, marginBottom: 10, textAlign: 'left' }}>
+              <Avatar name={c.other_user_name} src={c.other_user_photo} size={52} />
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}><b style={{ letterSpacing: '-.02em', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{c.other_user_name}</b><span className="sub" style={{ fontSize: 12, flex: 'none' }}>{timeAgo(c.last_message_at)}</span></div>
                 <div className="sub" style={{ fontSize: 12.5 }}>{c.service_name} · <StatusText s={c.booking_status} /></div>
@@ -48,7 +49,7 @@ export function Inbox() {
 const StatusText = ({ s }) => <span style={{ fontWeight: 700 }}>{(STATUS[s] || {}).label || s}</span>;
 
 /* ---------- Chat ---------- */
-export function Chat({ bookingId, name, service, pop }) {
+export function Chat({ bookingId, name, photo, service, pop }) {
   const { user } = useAuth(); const nav = useNav(); const toast = useToast();
   const { data, loading, setData, reload } = useData(`chat:${bookingId}`, () => api.messages(bookingId), { interval: 6000 });
   const [attachOpen, setAttachOpen] = useState(false); const [upload, setUpload] = useState(null);
@@ -114,7 +115,7 @@ export function Chat({ bookingId, name, service, pop }) {
 
   return (
     <Screen onBack={pop} scrollRef={scrollRef}
-      headerLeft={<button onClick={() => nav.push('BookingDetail', { id: bookingId })} style={{ display: 'flex', alignItems: 'center', gap: 10, flex: 1, minWidth: 0, textAlign: 'left' }}><Avatar name={name} size={38} /><span style={{ minWidth: 0 }}><b style={{ display: 'block', letterSpacing: '-.02em', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{name}</b><span className="sub" style={{ fontSize: 12, display: 'block', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{service}</span></span></button>}
+      headerLeft={<button onClick={() => nav.push('BookingDetail', { id: bookingId })} style={{ display: 'flex', alignItems: 'center', gap: 10, flex: 1, minWidth: 0, textAlign: 'left' }}><Avatar name={name} src={photo} size={38} /><span style={{ minWidth: 0 }}><b style={{ display: 'block', letterSpacing: '-.02em', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{name}</b><span className="sub" style={{ fontSize: 12, display: 'block', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{service}</span></span></button>}
       bottom={
         <div className="bottom-bar" style={{ alignItems: 'flex-end', flexWrap: 'wrap' }}>
           {upload && <div style={{ flexBasis: '100%', padding: '0 6px 2px' }}><UploadPill label={upload.kind === 'video' ? 'Sending video' : 'Sending photo'} progress={upload.progress} /></div>}
@@ -130,7 +131,8 @@ export function Chat({ bookingId, name, service, pop }) {
         <AnimatePresence initial={false}>
           {rows.map((m) => m.sep ? <div key={m.k} className="sub" style={{ textAlign: 'center', fontWeight: 700, fontSize: 12, margin: '14px 0 8px' }}>{m.label}</div> : (
             <motion.div key={m.id} layout="position" initial={{ opacity: 0, y: 14, scale: .96 }} animate={{ opacity: m.pending ? .6 : 1, y: 0, scale: 1 }} transition={softSpring}
-              style={{ alignSelf: m.mine ? 'flex-end' : 'flex-start', maxWidth: '80%', marginTop: m.first ? 8 : 2 }}>
+              style={{ alignSelf: m.mine ? 'flex-end' : 'flex-start', maxWidth: m.mine ? '80%' : 'calc(80% + 34px)', marginTop: m.first ? 8 : 2, position: 'relative', paddingLeft: m.mine ? 0 : 34 }}>
+              {!m.mine && m.last && <Avatar name={m.sender_name || name} src={m.sender_photo || photo} size={26} style={{ position: 'absolute', left: 0, bottom: 22 }} />}
               <div style={{ padding: '10px 14px', borderRadius: 20, borderBottomRightRadius: m.mine && m.last ? 6 : 20, borderBottomLeftRadius: !m.mine && m.last ? 6 : 20, background: m.mine ? 'linear-gradient(135deg,var(--primary),var(--primary2))' : 'var(--surface)', color: m.mine ? '#fff' : 'var(--text)', boxShadow: m.mine ? 'none' : 'var(--shadow-s)', border: m.mine ? 0 : '1px solid var(--line)', whiteSpace: 'pre-wrap', wordBreak: 'break-word', userSelect: 'text', ...(m.attachment_url ? { padding: 4, ...(m.message ? {} : { background: 'transparent', border: 0, boxShadow: 'none' }) } : {}) }}>
                 {m.attachment_url && <MediaView url={m.attachment_url} type={m.attachment_type} />}
                 {m.message && <div style={m.attachment_url ? { padding: '8px 10px 4px' } : undefined}>{m.message}</div>}
@@ -210,7 +212,7 @@ export function BookingDetail({ id, pop }) {
   const s = STATUS[b.status] || { label: b.status, tone: 'gray', step: 0 };
   const dead = s.step === -1;
   const next = isPlumber ? NEXT[b.status] : null;
-  const other = isPlumber ? { name: b.customer_name, phone: b.customer_phone } : { name: b.plumber_name, phone: b.plumber_phone };
+  const other = isPlumber ? { name: b.customer_name, phone: b.customer_phone, photo: b.customer_photo } : { name: b.plumber_name, phone: b.plumber_phone, photo: b.plumber_photo };
   const canChat = !!b.plumber_id && b.status !== 'expired';
   const canCancel = !isPlumber && CANCEL_OK.includes(b.status);
   const settled = ['completed', 'reviewed'].includes(b.status);
@@ -239,10 +241,10 @@ export function BookingDetail({ id, pop }) {
 
         {(other.name || !isPlumber) && <div className="card" style={{ padding: 14, display: 'flex', gap: 12, alignItems: 'center', marginBottom: 14 }}>
           {other.name ? <>
-            <Avatar name={other.name} size={50} />
+            <Avatar name={other.name} src={other.photo} size={50} />
             <div style={{ flex: 1, minWidth: 0 }}><div className="sub" style={{ fontSize: 12, fontWeight: 700 }}>{isPlumber ? 'CUSTOMER' : 'YOUR PLUMBER'}</div><b style={{ fontSize: 16.5, letterSpacing: '-.02em' }}>{other.name}</b></div>
             {other.phone && <a className="icon-btn solid" href={`tel:${other.phone}`} aria-label="Call"><Icon name="phone" size={20} /></a>}
-            {canChat && <button className="icon-btn solid" onClick={() => nav.push('Chat', { bookingId: b.id, name: other.name, service: b.service_name })} aria-label="Message"><Icon name="chat" size={20} /></button>}
+            {canChat && <button className="icon-btn solid" onClick={() => nav.push('Chat', { bookingId: b.id, name: other.name, photo: other.photo, service: b.service_name })} aria-label="Message"><Icon name="chat" size={20} /></button>}
           </> : <div className="sub" style={{ padding: 4 }}>We’re matching you with an available plumber. You’ll be notified as soon as someone accepts.</div>}
         </div>}
 
@@ -337,7 +339,7 @@ export function ProfileTab() {
   const prof = useData(isPlumber ? 'myprofile' : null, api.myProfile, { enabled: isPlumber });
   const [out, setOut] = useState(false); const [about, setAbout] = useState(false); const [busy, setBusy] = useState(false);
   const fileRef = useRef(null); const camRef = useRef(null); const [photoSheet, setPhotoSheet] = useState(false);
-  const [push, setPush] = useState('unavailable'); const [snd, setSnd] = useState(soundEnabled()); const perf = usePerf(); const [upd, setUpd] = useState(getUpdateStatus()); useEffect(() => onUpdateStatus(setUpd), []);
+  const [push, setPush] = useState('unavailable'); const [snd, setSnd] = useState(soundEnabled()); const perf = usePerf(); const lang = useLang(); const [pick, setPick] = useState(null); const [upd, setUpd] = useState(getUpdateStatus()); useEffect(() => onUpdateStatus(setUpd), []);
   useEffect(() => { pushStatus().then(setPush); }, []);
   const photo = isPlumber ? prof.data?.profile?.photo_url : user.photo_url;
   const changePhoto = async (file) => {
@@ -377,7 +379,8 @@ export function ProfileTab() {
           <Row icon="bell" label="Notifications" onClick={() => nav.push('Notifications')} />
           {pushAvailable && <Row icon="bell" label="Push alerts" sub={push === 'granted' ? 'On: you’ll be alerted about jobs and messages' : push === 'denied' ? 'Blocked. Enable in Android Settings > Apps > PlumbPro' : 'Tap to turn on'} right={<span className={`pill ${push === 'granted' ? 'green' : 'gray'}`}>{push === 'granted' ? 'On' : 'Off'}</span>} onClick={async () => { if (push === 'granted') return; const r = await enablePush(); setPush(r); toast(r === 'granted' ? 'Push alerts are on' : 'Turn them on in Android Settings', r === 'granted' ? 'success' : 'info'); }} />}
           <Row icon="info" label="App version" sub={`${typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : ''}${runningVersion().version.includes('-ota.') ? ` · patch ${runningVersion().version.split('-ota.')[1]}` : ''} · ${upd.message || (otaEnabled() ? 'Tap to check for updates' : 'Updates through the installed app')}`} right={<span className={`pill ${upd.state === 'ready' || upd.apk ? 'green' : 'gray'}`}>{upd.state === 'checking' || upd.state === 'downloading' ? '…' : upd.state === 'ready' ? 'Ready' : upd.apk ? 'New' : 'Check'}</span>} onClick={() => checkForUpdate({ force: true }).then((s) => toast(s.message || 'Checked.'))} />
-          <Row icon="clock" label="Performance" sub={perf.mode === 'auto' ? `Auto (adapts to your phone, now ${perf.effective})` : perf.mode === 'high' ? 'Smooth: full animations and effects' : 'Light: fastest on older phones'} right={<span className="pill gray">{perf.mode === 'auto' ? 'Auto' : perf.mode === 'high' ? 'Smooth' : 'Light'}</span>} onClick={() => setPerfMode(perf.mode === 'auto' ? 'low' : perf.mode === 'low' ? 'high' : 'auto')} />
+          <Row icon="globe" label="Language" sub={lang === 'ne' ? 'नेपाली' : 'English'} right={<span className="pill gray">{lang === 'ne' ? 'नेपाली' : 'English'}</span>} onClick={() => setPick('lang')} />
+          <Row icon="clock" label="Animations" sub={perf.mode === 'full' ? 'Full: every animation and effect' : perf.mode === 'balanced' ? 'Balanced: slightly lighter effects' : 'Light: for older phones, fewer effects'} right={<span className="pill gray">{perf.mode === 'full' ? 'Full' : perf.mode === 'balanced' ? 'Balanced' : 'Lighter'}</span>} onClick={() => setPick('anim')} />
           <Row icon="bell" label="Alert sound" sub="Chime and vibration for new jobs and messages" right={<span className={`pill ${snd ? 'green' : 'gray'}`}>{snd ? 'On' : 'Off'}</span>} onClick={() => { const n = !snd; setSnd(n); setSoundEnabled(n); if (n) playChime(); }} />
           {!isPlumber && <Row icon="calendar" label="My bookings" onClick={() => nav.setTab('bookings')} />}
           {!isPlumber && <Row icon="pin" label="Saved location" sub={geo.geo ? geo.geo.label : 'Not set'} onClick={() => { geo.detect().then(() => toast('Location updated', 'success')).catch((e) => toast(e.message, 'error')); }} />}
@@ -393,6 +396,12 @@ export function ProfileTab() {
           <Row icon="logout" label="Sign out" danger onClick={() => setOut(true)} right={<span />} />
         </motion.div>
       </motion.div>
+      <Sheet open={pick === 'lang'} onClose={() => setPick(null)} title="Language">
+        <div style={{ display: 'grid', gap: 10 }}>{LANGS.map((l) => <button key={l.code} className="card press choice" data-on={lang === l.code} onClick={() => { setLang(l.code); haptic.select(); setPick(null); }}><b>{l.name}</b><span className="sub">{l.hint}</span>{lang === l.code && <Icon name="check" size={22} stroke={2.6} />}</button>)}</div>
+      </Sheet>
+      <Sheet open={pick === 'anim'} onClose={() => setPick(null)} title="Animations">
+        <div style={{ display: 'grid', gap: 10 }}>{[['full', 'Full', 'Full: every animation and effect'], ['balanced', 'Balanced', 'Balanced: slightly lighter effects'], ['light', 'Lighter', 'Light: for older phones, fewer effects']].map(([m, name, sub]) => <button key={m} className="card press choice" data-on={perf.mode === m} onClick={() => { setPerfMode(m); haptic.select(); setPick(null); }}><b>{name}</b><span className="sub">{sub}</span>{perf.mode === m && <Icon name="check" size={22} stroke={2.6} />}</button>)}</div>
+      </Sheet>
       <Sheet open={out} onClose={() => setOut(false)} title="Sign out?"><p className="sub" style={{ marginBottom: 16 }}>You can sign back in anytime.</p><div style={{ display: 'grid', gap: 10 }}><Button variant="danger" onClick={() => { haptic.warn(); logout(); }}>Sign out</Button><Button variant="ghost" onClick={() => setOut(false)}>Stay signed in</Button></div></Sheet>
       <Sheet open={photoSheet} onClose={() => setPhotoSheet(false)} title="Profile photo">
         <div style={{ display: 'grid', gap: 10 }}>

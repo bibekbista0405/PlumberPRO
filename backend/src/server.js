@@ -120,6 +120,9 @@ app.use(rateLimit({
 // Legacy files from before images moved into the database. helmet's default
 // same-site policy would block the separately hosted frontend from showing them.
 app.use('/uploads', (req, res, next) => { res.set('Cross-Origin-Resource-Policy', 'cross-origin'); next(); }, express.static(uploadRoot, { maxAge: '7d' }));
+// Make sure users.photo_url exists before any query that selects it (cached after the first success).
+const { ensureUserPhotoColumn } = require('./utils/userPhotos');
+app.use('/api', (req, res, next) => { ensureUserPhotoColumn().then(() => next(), () => next()); });
 app.use('/api/images', imageRoutes);
 
 // A lightweight root response makes the backend URL useful to verify in a browser.

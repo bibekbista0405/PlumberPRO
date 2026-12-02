@@ -1,0 +1,10 @@
+
+/* round profile picture used across the platform (components/Avatar.jsx) */
+.pp-avatar{display:inline-grid;place-items:center;flex:none;border-radius:50%;overflow:hidden;background:linear-gradient(135deg,var(--primary,#0f6659),var(--accent,#c8702f));color:#fff;font-weight:800;line-height:1;vertical-align:middle;box-shadow:0 0 0 2px var(--surface,#fff)}
+.pp-avatar img{width:100%;height:100%;object-fit:cover;display:block}
+.person-cell>.pp-avatar,.profile-review-top .pp-avatar{margin-right:2px}
+.profile-review-top .who{display:flex;align-items:center;gap:10px;min-width:0}
+.msg.theirs{position:relative}.msg.theirs.last .msg-avatar{display:inline-grid}.msg-avatar{display:none;position:absolute;left:-34px;bottom:0}
+.msg.theirs{margin-left:34px}
+.ib-avatar.has-photo{padding:0;overflow:hidden;background:none}.ib-avatar.has-photo img{width:100%;height:100%;object-fit:cover}
+.pt-card-head .pt-person{display:flex;align-items:center;gap:12px;min-width:0}

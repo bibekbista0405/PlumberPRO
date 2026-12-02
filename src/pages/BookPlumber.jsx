@@ -10,6 +10,7 @@ import { useFormCache } from '../hooks/useFormCache';
 import Icon from '../components/Icon';
 import Stars from '../components/Stars';
 import BookingSuccess from '../components/BookingSuccess';
+import Avatar from '../components/Avatar';
 
 const emptyForm = { address: '', service_id: '', plumber_id: '', date: '', time: '', description: '' };
 
@@ -155,7 +156,7 @@ function BookPlumber() {
         </div>
         {booking.plumber_id && (() => { const p = plumbers.find(pl => String(pl.id) === String(booking.plumber_id)); return p ? (
           <div className="selected-plumber-card">
-            <div className="plumber-avatar" aria-hidden="true">{(p.name || 'P').charAt(0).toUpperCase()}</div>
+            <Avatar name={p.name} src={p.photo_url} size={44} />
             <div><strong>{p.name}</strong><span>{p.profession || 'Plumbing professional'} · {p.location_name}</span></div>
             <Stars rating={p.rating} count={p.review_count} size={13} />
           </div>

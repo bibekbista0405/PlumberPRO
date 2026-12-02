@@ -4,6 +4,7 @@ import { assetUrl } from '../api/apiClient';
 import { useAuth } from '../context/AuthContext';
 import { getBookingMessages, sendBookingMessage } from '../api/messageApi';
 import '../styles/BookingChat.css';
+import Avatar from './Avatar';
 
 const MAX_LEN = 1000;
 const GROUP_GAP_MS = 5 * 60 * 1000;
@@ -176,6 +177,7 @@ function ChatThread({ bookingId, plumberAssigned = true, compact = false, tall =
           <div className="chat-day" key={r.key}><span>{r.label}</span></div>
         ) : (
           <div key={r.key} className={`msg ${r.m.sender_id === user?.id ? 'mine' : 'theirs'} ${r.first ? 'first' : ''} ${r.last ? 'last' : ''} ${r.m.pending ? 'pending' : ''} ${r.m.failed ? 'failed' : ''}`}>
+            {r.last && r.m.sender_id !== user?.id && <Avatar className="msg-avatar" name={r.m.sender_name} src={r.m.sender_photo} size={28} />}
             {r.first && r.m.sender_id !== user?.id && <span className="msg-name">{r.m.sender_name}</span>}
             <div className="msg-bubble">
               {r.m.attachment_url && (r.m.attachment_type === 'video'

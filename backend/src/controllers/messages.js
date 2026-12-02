@@ -22,8 +22,8 @@ async function listMessages(req, res, next) {
     if (!booking) return res.status(404).json({ message: 'Booking not found.' });
 
     const [rows] = await pool.query(
-      `SELECT bm.*, u.name AS sender_name FROM booking_messages bm
-       JOIN users u ON u.id = bm.sender_id
+      `SELECT bm.*, u.name AS sender_name, COALESCE(spp.photo_url, u.photo_url) AS sender_photo FROM booking_messages bm
+       JOIN users u ON u.id = bm.sender_id LEFT JOIN plumber_profiles spp ON spp.user_id = u.id
        WHERE bm.booking_id = ? ORDER BY bm.created_at ASC`,
       [booking.id]
     );
@@ -65,7 +65,7 @@ async function sendMessage(req, res, next) {
     await sendPush(pool, recipientId, { title: 'New message on your booking', body: preview, url: '/' });
 
     const [rows] = await pool.query(
-      `SELECT bm.*, u.name AS sender_name FROM booking_messages bm JOIN users u ON u.id = bm.sender_id WHERE bm.id = ?`,
+      `SELECT bm.*, u.name AS sender_name, COALESCE(spp.photo_url, u.photo_url) AS sender_photo FROM booking_messages bm JOIN users u ON u.id = bm.sender_id LEFT JOIN plumber_profiles spp ON spp.user_id = u.id WHERE bm.id = ?`,
       [result.insertId]
     );
     res.status(201).json({ message: rows[0] });
@@ -86,6 +86,7 @@ async function listConversations(req, res, next) {
          s.name AS service_name,
          CASE WHEN b.customer_id = ? THEN b.plumber_id ELSE b.customer_id END AS other_user_id,
          CASE WHEN b.customer_id = ? THEN pu.name ELSE cu.name END AS other_user_name,
+         CASE WHEN b.customer_id = ? THEN COALESCE(ppp.photo_url, pu.photo_url) ELSE cu.photo_url END AS other_user_photo,
          CASE WHEN lm.message = '' AND lm.attachment_type = 'video' THEN '🎥 Video' WHEN lm.message = '' AND lm.attachment_type = 'image' THEN '📷 Photo' ELSE lm.message END AS last_message,
          lm.created_at AS last_message_at,
          lm.sender_id AS last_sender_id,
@@ -94,6 +95,7 @@ async function listConversations(req, res, next) {
        FROM bookings b
        JOIN users cu ON cu.id = b.customer_id
        LEFT JOIN users pu ON pu.id = b.plumber_id
+       LEFT JOIN plumber_profiles ppp ON ppp.user_id = b.plumber_id
        LEFT JOIN services s ON s.id = b.service_id
        LEFT JOIN (
          SELECT bm.booking_id, bm.message, bm.created_at, bm.sender_id, bm.attachment_type
@@ -103,7 +105,7 @@ async function listConversations(req, res, next) {
        ) lm ON lm.booking_id = b.id
        WHERE b.plumber_id IS NOT NULL AND (b.customer_id = ? OR b.plumber_id = ?)
        ORDER BY COALESCE(lm.created_at, b.updated_at, b.created_at) DESC`,
-      [userId, userId, userId, userId, userId]
+      [userId, userId, userId, userId, userId, userId]
     );
     res.json({ conversations: rows });
   } catch (err) { next(err); }

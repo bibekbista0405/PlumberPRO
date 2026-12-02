@@ -18,14 +18,14 @@ async function stats(req, res, next) {
 }
 
 async function users(req, res, next) {
-  try { const [rows] = await pool.query('SELECT id, name, email, phone, role, status, created_at FROM users ORDER BY created_at DESC LIMIT 500'); res.json({ users: rows }); } catch (err) { next(err); }
+  try { const [rows] = await pool.query('SELECT u.id, u.name, u.email, u.phone, u.role, u.status, u.created_at, COALESCE(pp.photo_url, u.photo_url) AS photo_url FROM users u LEFT JOIN plumber_profiles pp ON pp.user_id = u.id ORDER BY u.created_at DESC LIMIT 500'); res.json({ users: rows }); } catch (err) { next(err); }
 }
 
 async function plumbers(req, res, next) {
   try {
     const [rows] = await pool.query(`SELECT u.id, u.name, u.email, u.phone, u.status, u.created_at,
       pp.profession, pp.education, pp.experience_years, pp.work_mode, pp.available, pp.location_name,
-      pp.latitude, pp.longitude, pp.service_radius_km, pp.can_travel, pp.bio, pp.verified, pp.verified_at,
+      pp.latitude, pp.longitude, pp.service_radius_km, pp.can_travel, pp.bio, COALESCE(pp.photo_url, u.photo_url) AS photo_url, pp.verified, pp.verified_at,
       COALESCE(ROUND(AVG(r.rating),1),0) rating, COUNT(r.id) review_count
       FROM users u LEFT JOIN plumber_profiles pp ON pp.user_id=u.id LEFT JOIN reviews r ON r.plumber_id=u.id
       WHERE u.role='plumber' GROUP BY u.id, pp.id ORDER BY u.created_at DESC LIMIT 500`);
@@ -67,9 +67,12 @@ async function verifyPlumber(req, res, next) {
 // Self-hosted funnel: search -> booking -> completion, over the last N days.
 // No third-party analytics service, no cost, and nothing more sensitive than
 // counts of events already implied by using the product.
+const analyticsCache = new Map(); // days -> { at, body }; absorbs repeated dashboard refreshes
 async function analytics(req, res, next) {
   try {
     const days = Math.min(Math.max(Number(req.query.days) || 30, 1), 365);
+    const hit = analyticsCache.get(days);
+    if (hit && Date.now() - hit.at < 30000) return res.json(hit.body);
     const [[searches]] = await pool.query("SELECT COUNT(*) AS total FROM analytics_events WHERE event_name = 'plumber_search' AND created_at >= (NOW() - (? * INTERVAL '1 day'))", [days]);
     const [[bookingsCreated]] = await pool.query("SELECT COUNT(*) AS total FROM analytics_events WHERE event_name = 'booking_created' AND created_at >= (NOW() - (? * INTERVAL '1 day'))", [days]);
     const [[bookingsCompleted]] = await pool.query("SELECT COUNT(*) AS total FROM analytics_events WHERE event_name = 'booking_completed' AND created_at >= (NOW() - (? * INTERVAL '1 day'))", [days]);
@@ -81,7 +84,7 @@ async function analytics(req, res, next) {
        GROUP BY DATE(created_at), event_name ORDER BY day ASC`,
       [days]
     );
-    res.json({
+    const body = {
       range_days: days,
       totals: {
         searches: searches.total,
@@ -95,7 +98,9 @@ async function analytics(req, res, next) {
         booking_to_completed: bookingsCreated.total ? Number(((bookingsCompleted.total / bookingsCreated.total) * 100).toFixed(1)) : null,
       },
       daily,
-    });
+    };
+    analyticsCache.set(days, { at: Date.now(), body });
+    res.json(body);
   } catch (err) { next(err); }
 }
 

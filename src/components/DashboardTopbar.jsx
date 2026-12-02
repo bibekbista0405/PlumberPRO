@@ -5,6 +5,7 @@ import { useTheme } from '../context/ThemeContext';
 import NotificationBell from './NotificationBell';
 import Icon from './Icon';
 import '../styles/DashboardTopbar.css';
+import Avatar from './Avatar';
 
 // The dashboard is a deliberately separate "app mode" from the marketing
 // site: no site nav, no footer, nothing to click into by accident while
@@ -49,7 +50,7 @@ function DashboardTopbar({ roleLabel, tabs, activeTab, onTabChange, unreadMessag
             <Icon name={isDark ? 'sun' : 'moon'} size={16} />
           </button>
           <NotificationBell />
-          <div className="dash-user-chip"><span>{(user?.name || '?').charAt(0).toUpperCase()}</span></div>
+          <div className="dash-user-chip"><Avatar name={user?.name} src={user?.photo_url} size={34} /></div>
           <button className="dash-logout" onClick={handleLogout}><Icon name="logout" size={15} /> Logout</button>
         </div>
       </div>

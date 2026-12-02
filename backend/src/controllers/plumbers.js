@@ -8,7 +8,7 @@ const profileFields = `
   u.id, u.name, u.email, u.phone, u.status, u.created_at,
   pp.profession, pp.education, pp.certifications, pp.experience_years, pp.work_mode,
   pp.available, pp.location_name, pp.latitude, pp.longitude,
-  pp.service_radius_km, pp.can_travel, pp.bio, pp.photo_url, pp.verified, pp.verified_at
+  pp.service_radius_km, pp.can_travel, pp.bio, COALESCE(pp.photo_url, u.photo_url) AS photo_url, pp.verified, pp.verified_at
 `;
 
 const ratingJoin = `
@@ -144,7 +144,7 @@ async function getPublicProfile(req, res, next) {
       SELECT
         u.id, u.name, u.created_at,
         pp.profession, pp.education, pp.certifications, pp.experience_years, pp.work_mode,
-        pp.available, pp.location_name, pp.service_radius_km, pp.can_travel, pp.bio, pp.photo_url,
+        pp.available, pp.location_name, pp.service_radius_km, pp.can_travel, pp.bio, COALESCE(pp.photo_url, u.photo_url) AS photo_url,
         pp.verified, pp.verified_at,
         COALESCE(r.rating, 0) AS rating,
         COALESCE(r.review_count, 0) AS review_count
@@ -157,7 +157,7 @@ async function getPublicProfile(req, res, next) {
     if (!rows.length || !rows[0].profession) return res.status(404).json({ message: 'Plumber not found.' });
 
     const [reviews] = await pool.query(`
-      SELECT rv.rating, rv.comment, rv.created_at, c.name AS customer_name
+      SELECT rv.rating, rv.comment, rv.created_at, c.name AS customer_name, c.photo_url AS customer_photo
       FROM reviews rv JOIN users c ON c.id = rv.customer_id
       WHERE rv.plumber_id = ?
       ORDER BY rv.created_at DESC

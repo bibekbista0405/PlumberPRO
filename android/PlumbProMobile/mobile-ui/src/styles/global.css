@@ -151,7 +151,6 @@ img{display:block;-webkit-user-drag:none}
 button,.card,.tab{-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 html[data-lite] .tabbar,html[data-lite] .hdr-bg,html[data-lite] .bottom-bar,html[data-lite] .icon-btn.glass,html[data-lite] .scrim{backdrop-filter:none;-webkit-backdrop-filter:none}
 html[data-lite] .tabbar,html[data-lite] .hdr-bg,html[data-lite] .bottom-bar{background:var(--surface)}
-html[data-lite] .waves .w1,html[data-lite] .bubble{animation:none}
 html[data-lite] .layer.pushed{box-shadow:none}
 
 /* bottom sheets render above the tab bar and every pushed screen */
@@ -160,14 +159,23 @@ html[data-lite] .layer.pushed{box-shadow:none}
 
 /* ---- performance tiers (see lib/perf.js) ---- */
 html[data-perf=mid] .tabbar,html[data-perf=mid] .hdr-bg,html[data-perf=mid] .bottom-bar{backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
-html[data-perf=mid] .bubble,html[data-perf=mid] .waves .w1{animation:none}
 html[data-perf=low] .card,html[data-perf=low] .btn,html[data-perf=low] .tabbar,html[data-perf=low] .sheet,html[data-perf=low] .toast,html[data-perf=low] .icon-btn.solid,html[data-perf=low] .seg .seg-pill{box-shadow:none}
-html[data-perf=low] .waves .w2,html[data-perf=low] .waves .w3,html[data-perf=low] .blob::before,html[data-perf=low] .blob svg,html[data-perf=low] .pulse-ring,html[data-perf=low] .flow i::after,html[data-perf=low] .skel::after{animation:none}
-html[data-perf=low] .skel{opacity:.7}
+/* Light mode only trims the heaviest decorations; every element and every transition is still there. */
+html[data-perf=low] .waves .w3,html[data-perf=low] .blob::before{animation:none}
 html[data-perf=low] .layer.pushed{will-change:auto}
 html[data-perf=low] .scrim{background:rgba(3,14,11,.6)}
 html[data-perf=low] .tabbar{border:1px solid var(--line)}
-html[data-perf=low] .tab-blob{transition:none}
 html[data-perf=low] img{image-rendering:auto}
 /* long lists: skip layout/paint work for rows that are off-screen */
 .scroll .card{content-visibility:auto;contain-intrinsic-size:auto 96px}
+
+/* ---- choice buttons (language / animation pickers) ---- */
+.choice{display:flex;align-items:center;gap:12px;width:100%;min-height:64px;padding:12px 18px;text-align:left;font-size:17px}
+.choice b{font-weight:800}.choice .sub{margin-left:auto;font-size:13px}.choice svg{color:var(--primary)}
+.choice[data-on=true]{border-color:var(--primary);box-shadow:0 0 0 2px color-mix(in srgb,var(--primary) 30%,transparent)}
+
+/* ---- Nepali (Devanagari): taller lines and normal letter spacing so conjuncts are not squeezed ---- */
+html[lang=ne] body{font-family:"Noto Sans Devanagari","Mukta","Poppins",Inter,system-ui,sans-serif;line-height:1.55}
+html[lang=ne] *{letter-spacing:0!important}
+html[lang=ne] h1,html[lang=ne] h2,html[lang=ne] h3{line-height:1.3!important}
+html[lang=ne] .btn,html[lang=ne] .pill,html[lang=ne] .tab span{line-height:1.35}

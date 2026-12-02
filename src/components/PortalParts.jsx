@@ -1,6 +1,7 @@
 import React from 'react';
 import Icon from './Icon';
 import '../styles/Portal.css';
+import Avatar from './Avatar';
 
 export const FLOW = [
   ['pending', 'Requested'],
@@ -99,13 +100,16 @@ export function Pills({ items, value, onChange, label }) {
 }
 
 // A booking as a card: who, what, when, where and how far along it is.
-export function WorkCard({ title, subtitle, status, date, time, address, meta, children, onOpen, spotlight }) {
+export function WorkCard({ title, subtitle, status, date, time, address, meta, children, onOpen, spotlight, person }) {
   return (
     <article className={`pt-card ${spotlight ? 'spotlight' : ''}`}>
       <header className="pt-card-head">
-        <div>
-          <h3>{title}</h3>
-          {subtitle && <span>{subtitle}</span>}
+        <div className={person ? 'pt-person' : undefined}>
+          {person && person.name && <Avatar name={person.name} src={person.photo} size={40} />}
+          <div>
+            <h3>{title}</h3>
+            {subtitle && <span>{subtitle}</span>}
+          </div>
         </div>
         <span className={`status status-${status}`}>{prettyStatus(status)}</span>
       </header>

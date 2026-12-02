@@ -3,6 +3,7 @@ import Icon from './Icon';
 import ChatThread from './ChatThread';
 import { useAuth } from '../context/AuthContext';
 import { getConversations } from '../api/messageApi';
+import { assetUrl } from '../api/apiClient';
 import '../styles/MessagesInbox.css';
 
 function shortTime(dateStr) {
@@ -60,8 +61,8 @@ function MessagesInbox({ initialId = null, title = 'Messages', emptyHint = 'Conv
   };
 
   const Avatar = ({ c, size = 44 }) => (
-    <span className="ib-avatar" style={{ '--h': hue(c.other_user_id || c.booking_id), width: size, height: size }}>
-      {(c.other_user_name || '?').charAt(0).toUpperCase()}
+    <span className={`ib-avatar ${c.other_user_photo ? 'has-photo' : ''}`} style={{ '--h': hue(c.other_user_id || c.booking_id), width: size, height: size }}>
+      {c.other_user_photo ? <img src={assetUrl(c.other_user_photo)} alt="" onError={(e) => { e.currentTarget.style.display = 'none'; }} /> : null}<b style={{ position: c.other_user_photo ? 'absolute' : 'static', zIndex: 0, font: 'inherit' }}>{(c.other_user_name || '?').charAt(0).toUpperCase()}</b>
     </span>
   );
 

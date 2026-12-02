@@ -29,6 +29,7 @@ import { useConfirm } from '../context/ConfirmContext';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { useSettings } from '../context/SettingsContext';
+import Avatar from '../components/Avatar';
 
 // ---------------------------------------------------------------------------
 // Static config
@@ -141,15 +142,27 @@ function AdminDashboard() {
     if (!opts.silent) setError('');
     try {
       // Load every section independently so one slow/failed call doesn't blank the whole dashboard.
-      const jobs = {
-        stats: getAdminStats(), bookings: getAdminBookings(), users: getUsers(), plumbers: getPlumbers(),
-        services: getAllServices(), messages: getMessages(), reports: getReports(),
-        analytics: getAnalytics(analyticsRange), feedback: getAllFeedback(),
+      // Few requests at a time, and only the sections that change quickly on background refreshes.
+      // (The API runs on serverless functions with a small database connection limit; nine parallel
+      // requests every few seconds used to exhaust it and caused HTTP 503 errors.)
+      const all = {
+        stats: () => getAdminStats(), bookings: () => getAdminBookings(), messages: () => getMessages(),
+        users: () => getUsers(), plumbers: () => getPlumbers(), services: () => getAllServices(),
+        reports: () => getReports(), analytics: () => getAnalytics(analyticsRange), feedback: () => getAllFeedback(),
       };
-      const names = Object.keys(jobs);
-      const settled = await Promise.allSettled(Object.values(jobs));
+      const names = (opts.light ? ['stats', 'bookings', 'messages'] : Object.keys(all));
+      const settled = new Array(names.length);
+      let next = 0;
+      const worker = async () => {
+        while (next < names.length) {
+          const i = next++;
+          try { settled[i] = { status: 'fulfilled', value: await all[names[i]]() }; }
+          catch (reason) { settled[i] = { status: 'rejected', reason }; }
+        }
+      };
+      await Promise.all([worker(), worker()]);
       const R = Object.fromEntries(names.map((n, i) => [n, settled[i]]));
-      const ok = (n) => (R[n].status === 'fulfilled' ? R[n].value : null);
+      const ok = (n) => (R[n] && R[n].status === 'fulfilled' ? R[n].value : null);
       if (ok('stats')) setStats(ok('stats').stats || {});
       if (ok('bookings')) setBookings(ok('bookings').bookings || []);
       if (ok('users')) setUsers(ok('users').users || []);
@@ -174,7 +187,9 @@ function AdminDashboard() {
   }, [analyticsRange]);
 
   useEffect(() => { load(); }, [load]);
-  useAutoRefresh(() => load({ silent: true }), 15000);
+  // Background sync: a light refresh every 30 s, and a full one every 5th tick (about 2.5 minutes).
+  const tickCount = useRef(0);
+  useAutoRefresh(() => { tickCount.current += 1; load({ silent: true, light: tickCount.current % 5 !== 0 }); }, 30000);
 
   // -- Derived data ----------------------------------------------------------
 
@@ -855,9 +870,10 @@ function BookingTable({ bookings, plumbers, onStatus }) {
           {bookings.length === 0 ? <EmptyRow cols={5} /> : bookings.map((b) => (
             <tr key={b.id}>
               <td>
-                <div className="customer-booking">
-                  <strong>{b.customer_name}</strong>
-                  <small>{b.customer_email || 'No email'}</small>
+                <div className="customer-booking" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                  <Avatar name={b.customer_name} src={b.customer_photo} size={32} />
+                  <span><strong>{b.customer_name}</strong>
+                  <small>{b.customer_email || 'No email'}</small></span>
                 </div>
               </td>
               <td>{b.service_name}</td>
@@ -922,7 +938,7 @@ function UsersTab({ usersByRole, filteredUsers, roleFilter, onRoleFilterChange, 
               <tr key={u.id}>
                 <td>
                   <div className="person-cell">
-                    <span>{(u.name || '?').charAt(0).toUpperCase()}</span>
+                    <Avatar name={u.name} src={u.photo_url} size={34} />
                     <strong>{u.name}</strong>
                   </div>
                 </td>
@@ -975,7 +991,7 @@ function PlumbersTab({ plumbers, onVerify, onCreated }) {
                 <tr key={p.id}>
                   <td>
                     <div className="person-cell">
-                      <span>{p.name?.charAt(0) || 'P'}</span>
+                      <Avatar name={p.name} src={p.photo_url} size={34} />
                       <strong>{p.name}</strong>
                     </div>
                     <small className="subline">{p.email}</small>

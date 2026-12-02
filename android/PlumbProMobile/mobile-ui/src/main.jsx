@@ -4,9 +4,11 @@ import './styles/global.css';
 import './styles/art.css';
 import App from './App';
 import { initPerf } from './lib/perf';
+import { initI18n } from './lib/i18n';
 import { markReady } from './lib/updates';
 
 initPerf();
+initI18n();
 
 createRoot(document.getElementById('root')).render(<App />);
 

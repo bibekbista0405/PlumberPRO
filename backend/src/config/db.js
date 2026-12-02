@@ -40,7 +40,7 @@ if (sslEnabled) {
 // A pool of 10 per instance quickly exhausts a small managed database ("remaining connection
 // slots are reserved for roles with the SUPERUSER attribute"), so default to a tiny pool there.
 const onServerless = !!(process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME);
-const poolMax = Math.max(1, Number(process.env.PGPOOL_MAX || (onServerless ? 2 : 10)));
+const poolMax = Math.max(1, Number(process.env.PGPOOL_MAX || (onServerless ? 1 : 10)));
 
 const pgPool = new Pool({
   host: process.env.PGHOST,

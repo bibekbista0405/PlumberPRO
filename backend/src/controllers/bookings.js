@@ -11,12 +11,13 @@ const { validateBookingInput } = require('../utils/bookingValidation');
 
 const bookingSelect = `
 SELECT b.*, s.name AS service_name, s.icon AS service_icon,
-       c.name AS customer_name, c.email AS customer_email, c.phone AS customer_phone,
-       p.name AS plumber_name, p.phone AS plumber_phone, r.id AS review_id, r.rating AS review_rating
+       c.name AS customer_name, c.email AS customer_email, c.phone AS customer_phone, c.photo_url AS customer_photo,
+       p.name AS plumber_name, p.phone AS plumber_phone, COALESCE(ppp.photo_url, p.photo_url) AS plumber_photo, r.id AS review_id, r.rating AS review_rating
 FROM bookings b
 JOIN services s ON s.id = b.service_id
 JOIN users c ON c.id = b.customer_id
 LEFT JOIN users p ON p.id = b.plumber_id
+LEFT JOIN plumber_profiles ppp ON ppp.user_id = b.plumber_id
 LEFT JOIN reviews r ON r.booking_id = b.id
 `;
 

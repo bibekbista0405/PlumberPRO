@@ -31,7 +31,7 @@ async function createReview(req, res, next) {
 
 async function listReviews(req, res, next) {
   try {
-    const [rows] = await pool.query(`SELECT r.*, c.name AS customer_name, p.name AS plumber_name FROM reviews r JOIN users c ON c.id = r.customer_id LEFT JOIN users p ON p.id = r.plumber_id ORDER BY r.created_at DESC`);
+    const [rows] = await pool.query(`SELECT r.*, c.name AS customer_name, c.photo_url AS customer_photo, p.name AS plumber_name, COALESCE(ppp.photo_url, p.photo_url) AS plumber_photo FROM reviews r JOIN users c ON c.id = r.customer_id LEFT JOIN users p ON p.id = r.plumber_id LEFT JOIN plumber_profiles ppp ON ppp.user_id = r.plumber_id ORDER BY r.created_at DESC`);
     res.json({ reviews: rows });
   } catch (err) { next(err); }
 }
@@ -75,12 +75,12 @@ async function pendingReviews(req, res, next) {
     await ensureCustomerReviews();
     const isPlumber = req.user.role === 'plumber';
     const [rows] = isPlumber
-      ? await pool.query(`SELECT b.id AS booking_id, b.booking_date, s.name AS service_name, cu.name AS other_name, b.updated_at
+      ? await pool.query(`SELECT b.id AS booking_id, b.booking_date, s.name AS service_name, cu.name AS other_name, cu.photo_url AS other_photo, b.updated_at
           FROM bookings b JOIN users cu ON cu.id = b.customer_id LEFT JOIN services s ON s.id = b.service_id
           WHERE b.plumber_id = ? AND b.status IN ('completed', 'reviewed') AND NOT EXISTS (SELECT 1 FROM customer_reviews x WHERE x.booking_id = b.id)
           ORDER BY b.updated_at DESC LIMIT 10`, [req.user.id])
-      : await pool.query(`SELECT b.id AS booking_id, b.booking_date, s.name AS service_name, pu.name AS other_name, b.updated_at
-          FROM bookings b JOIN users pu ON pu.id = b.plumber_id LEFT JOIN services s ON s.id = b.service_id
+      : await pool.query(`SELECT b.id AS booking_id, b.booking_date, s.name AS service_name, pu.name AS other_name, COALESCE(ppp.photo_url, pu.photo_url) AS other_photo, b.updated_at
+          FROM bookings b JOIN users pu ON pu.id = b.plumber_id LEFT JOIN plumber_profiles ppp ON ppp.user_id = b.plumber_id LEFT JOIN services s ON s.id = b.service_id
           WHERE b.customer_id = ? AND b.status = 'completed' AND b.plumber_id IS NOT NULL ORDER BY b.updated_at DESC LIMIT 10`, [req.user.id]);
     const [fb] = await pool.query('SELECT id FROM platform_feedback WHERE user_id = ?', [req.user.id]);
     res.json({ pending: rows, platform_feedback_done: fb.length > 0 });

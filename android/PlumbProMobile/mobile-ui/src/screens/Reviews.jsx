@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import Icon from '../ui/Icon';
-import { Button, Field, Sheet } from '../ui/kit';
+import { Avatar, Button, Field, Sheet } from '../ui/kit';
 import { useToast } from '../state/app';
 import { useNav } from '../state/nav';
 import { useData } from '../state/data';
@@ -108,7 +108,7 @@ export function PendingReviewCard() {
   return (
     <div style={{ padding: '8px 18px 0' }}>
       <button className="card press" onClick={() => nav.push('BookingDetail', { id: first.booking_id })} style={{ width: '100%', textAlign: 'left', padding: 14, display: 'flex', gap: 12, alignItems: 'center', borderColor: 'var(--accent)' }}>
-        <span className="blob" style={{ width: 44, height: 44, flex: 'none' }}><Icon name="star" size={22} /></span>
+        {first.other_name ? <Avatar name={first.other_name} src={first.other_photo} size={44} /> : <span className="blob" style={{ width: 44, height: 44, flex: 'none' }}><Icon name="star" size={22} /></span>}
         <span style={{ flex: 1, minWidth: 0 }}><b style={{ display: 'block' }}>Rate {first.other_name || 'your recent job'}</b><span className="sub" style={{ fontSize: 12.5 }}>{first.service_name}{list.length > 1 ? ` · +${list.length - 1} more waiting` : ''}</span></span>
         <Icon name="right" size={18} />
       </button>

@@ -56,7 +56,7 @@ export function PlumberDetail({ id, pop }) {
           <motion.div variants={rise} className="section" style={{ padding: '8px 2px 10px' }}><h2>Reviews</h2><span className="sub">{reviews.length}</span></motion.div>
           {reviews.length ? reviews.map((r, i) => (
             <motion.div variants={rise} key={i} className="card" style={{ padding: 14, marginBottom: 10 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}><b>{r.customer_name}</b><Stars value={r.rating} /></div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}><span style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}><Avatar name={r.customer_name} src={r.customer_photo} size={34} /><b>{r.customer_name}</b></span><Stars value={r.rating} /></div>
               {r.comment && <p style={{ marginTop: 6, color: 'var(--muted)', lineHeight: 1.45, userSelect: 'text' }}>{r.comment}</p>}
               <div className="sub" style={{ fontSize: 11.5, marginTop: 6 }}>{timeAgo(r.created_at)} ago</div>
             </motion.div>)) : <div className="card sub" style={{ padding: 16 }}>No reviews yet. Be the first after your job is done.</div>}
@@ -177,7 +177,7 @@ export function BookingFlow({ serviceId, plumber: preset, asap, pop, replace }) 
       </div>}>
       <div style={{ padding: '4px 18px 0' }}>
         <div className="flow" style={{ height: 6 }}><motion.i animate={{ scaleX: (step + 1) / STEPS.length }} transition={{ type: 'spring', stiffness: 160, damping: 22 }} /></div>
-        <div className="sub" style={{ fontWeight: 800, letterSpacing: '.06em', textTransform: 'uppercase', fontSize: 11.5, margin: '14px 0 4px' }}>Step {step + 1} of {STEPS.length}</div>
+        <div className="sub" style={{ fontWeight: 800, letterSpacing: '.06em', textTransform: 'uppercase', fontSize: 11.5, margin: '14px 0 4px' }}>{`Step ${step + 1} of ${STEPS.length}`}</div>
         <AnimatePresence mode="wait" initial={false}><motion.h1 key={step} initial={{ opacity: 0, x: 24 * dir }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -24 * dir }} transition={{ duration: .2 }} style={{ fontSize: 28, fontWeight: 800, letterSpacing: '-.045em', lineHeight: 1.08 }}>{STEPS[step]}</motion.h1></AnimatePresence>
       </div>
       <div style={{ padding: '16px 18px', overflow: 'hidden' }}>

@@ -55,6 +55,19 @@ PlumbPro v1.3.0 adds two-way ratings, photo and video sharing (including live ca
 ### ⚡ Automatic performance
 - Auto mode now measures the phone (cores, memory, a quick CPU test) and watches for slow frames while the app runs, then switches between Light, Balanced and Smooth by itself. The Profile → Performance option remains as a manual override.
 
+### 🇳🇵 Nepali language and easier first use
+- The app now opens in **Nepali (नेपाली)**. The first screen of a fresh install is a big two-button language picker (Nepali / English), followed by a smoother, swipeable intro. Language can be changed any time in Profile → Language, also before signing in. Anything without a Nepali translation stays in English instead of disappearing.
+- Home shows services as large picture cards in a 2-column grid so people can choose by picture, with bigger text and buttons.
+
+### ✨ Animations: full by default
+- **Every animation and effect is on by default.** Nothing switches itself off. People on older phones can choose Profile → Animations → Balanced or Lighter (also on the first screen and in the guest Profile). Lighter only trims heavy effects (blur, large shadows, two background loops) and shortens transitions; no element is removed.
+
+### 🖼️ Profile pictures everywhere
+- Photos now show in chat (list, header and message bubbles), bookings and job cards, booking details, reviews, review prompts, the plumber and customer dashboards, and the admin Users, Plumbers and Bookings tables, with an initial as fallback. Plumber photos from either the user or plumber profile are used.
+
+### 🔧 Admin 503 errors
+- The admin dashboard no longer fires nine requests at once every few seconds. It loads two at a time, refreshes quick-changing sections every 30 s and everything every ~2.5 minutes, and the analytics endpoint is cached for 30 s. The database pool on Vercel now defaults to 1 connection per instance. See "Upgrade notes".
+
 ### 🌐 Website
 - **Admin dashboard no longer reloads the page** after actions. Rows update instantly in place and sync quietly every 15 s. The loading spinner only appears on the first load.
 - Same fix on the customer and plumber dashboards. The plumber dashboard no longer overwrites a profile form while you edit it.
@@ -72,7 +85,8 @@ PlumbPro v1.3.0 adds two-way ratings, photo and video sharing (including live ca
 2. **Redeploy the backend**, then the website.
 3. Install the APK. It is **versionCode 4**, so it updates v1.1.0 in place.
 4. Videos are stored in your PostgreSQL database. This is fine for launch, but move to object storage (S3, R2, Cloudinary) before heavy use.
-5. If you still see "We're a little busy", open `/api/health` to see the `reason`. For `connection_limit`, set `PGPOOL_MAX=1` or use your provider's pooled connection endpoint.
+5. **If the admin panel still shows 503**: in Vercel set `PGPOOL_MAX=1`, and in Aiven use the *connection pooling* (PgBouncer) host/port as `PGHOST`/`PGPORT`. Then redeploy. A 503 means the database ran out of connection slots.
+6. If you still see "We're a little busy", open `/api/health` to see the `reason`. For `connection_limit`, set `PGPOOL_MAX=1` or use your provider's pooled connection endpoint.
 
 ## Install the Android app
 Download **`PlumbPro-v1.3.0.apk`** below, open it on your phone and allow "Install unknown apps" for your browser or file manager when asked. Requires Android 7.0+ (API 24+). The app asks for camera and microphone permission when you record a video, and for notification permission to show alerts.

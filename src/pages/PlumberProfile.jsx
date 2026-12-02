@@ -9,6 +9,7 @@ import { getReviewableBooking, createReview } from '../api/reviewApi';
 import { useAuth } from '../context/AuthContext';
 import { useSEO } from '../hooks/useSEO';
 import '../styles/PlumberProfile.css';
+import Avatar from '../components/Avatar';
 
 function RatingBar({ stars, count, total }) {
   const pct = total ? Math.round((count / total) * 100) : 0;
@@ -172,7 +173,7 @@ function PlumberProfile() {
               {data.reviews.map((r, i) => (
                 <div className="profile-review" key={i}>
                   <div className="profile-review-top">
-                    <strong>{r.customer_name}</strong>
+                    <span className="who"><Avatar name={r.customer_name} src={r.customer_photo} size={30} /><strong>{r.customer_name}</strong></span>
                     <Stars rating={r.rating} count={1} showCount={false} size={12} />
                   </div>
                   {r.comment && <p>{r.comment}</p>}

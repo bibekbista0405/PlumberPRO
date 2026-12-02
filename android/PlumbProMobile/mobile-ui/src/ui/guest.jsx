@@ -5,6 +5,8 @@ import { Button, Screen, Sheet, Segmented, Empty } from './kit';
 import { Bubbles, EmptyArt, Logo } from './art';
 import { useAuth, useTheme } from '../state/app';
 import { useNav } from '../state/nav';
+import { useLang, setLang } from '../lib/i18n';
+import { usePerf, setPerfMode } from '../lib/perf';
 
 const REASONS = {
   book: ['Sign in to confirm your booking', 'Your details are saved, so you can pick up right where you left off.'],
@@ -63,7 +65,7 @@ export function LockedPanel({ kind }) {
 }
 
 export function GuestProfile() {
-  const nav = useNav(); const theme = useTheme();
+  const nav = useNav(); const theme = useTheme(); const lang = useLang(); const perf = usePerf();
   const perks = [['calendar', 'Book in under a minute', 'Pick the problem, a time, add a photo.'], ['chat', 'Chat & track every job', 'Live status and messages with your plumber.'], ['bell', 'Job alerts', 'Know the moment a plumber accepts or arrives.']];
   return (
     <Screen tabbed large="Profile" title="Profile">
@@ -82,6 +84,13 @@ export function GuestProfile() {
         </motion.div>
         <div className="card" style={{ marginBottom: 16 }}>
           {perks.map(([ic, t, s]) => <div key={t} className="kv" style={{ alignItems: 'center' }}><i className="ic"><Icon name={ic} size={18} /></i><div><span>{t}</span><div className="sub" style={{ fontSize: 12.5 }}>{s}</div></div></div>)}
+        </div>
+        <div className="card" style={{ padding: 16, marginBottom: 16 }}>
+          <b style={{ display: 'block', marginBottom: 10 }}>Language</b>
+          <Segmented value={lang} onChange={setLang} options={[{ value: 'ne', label: 'नेपाली' }, { value: 'en', label: 'English' }]} />
+          <b style={{ display: 'block', margin: '16px 0 10px' }}>Animations</b>
+          <Segmented value={perf.mode} onChange={setPerfMode} options={[{ value: 'full', label: 'Full' }, { value: 'balanced', label: 'Balanced' }, { value: 'light', label: 'Lighter' }]} />
+          <p className="sub" style={{ fontSize: 12.5, marginTop: 8 }}>Light: for older phones, fewer effects</p>
         </div>
         <div className="card" style={{ padding: 16, marginBottom: 16 }}>
           <b style={{ display: 'block', marginBottom: 10, letterSpacing: '-.02em' }}>Appearance</b>

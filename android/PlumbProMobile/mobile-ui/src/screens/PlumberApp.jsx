@@ -58,7 +58,7 @@ export function PlumberHome() {
         <motion.div variants={rise}><PendingReviewCard /></motion.div>
         <motion.div variants={rise} style={{ padding: '4px 18px 0' }}>
           <div className="sub" style={{ fontWeight: 700 }}>{greeting()}</div>
-          <h1 style={{ fontSize: 31, fontWeight: 800, letterSpacing: '-.045em', lineHeight: 1.05, marginTop: 2 }}>{(user.name || '').split(' ')[0]}’s workday</h1>
+          <h1 style={{ fontSize: 31, fontWeight: 800, letterSpacing: '-.045em', lineHeight: 1.05, marginTop: 2 }}>{`${(user.name || '').split(' ')[0]}’s workday`}</h1>
         </motion.div>
 
         <motion.div variants={rise} style={{ padding: '16px 18px 0' }}>
@@ -94,13 +94,13 @@ export function PlumberHome() {
             </div>))}
         </motion.div>
 
-        <motion.div variants={rise} className="section"><h2>New requests</h2>{requests.length > 0 && <span className="pill amber">{requests.length} waiting</span>}</motion.div>
+        <motion.div variants={rise} className="section"><h2>New requests</h2>{requests.length > 0 && <span className="pill amber">{`${requests.length} waiting`}</span>}</motion.div>
         <div style={{ padding: '0 18px' }}>
           {jobs.loading ? <CardSkeleton /> : requests.length ? requests.map((b) => (
             <motion.div key={b.id} layout initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} className="card" style={{ padding: 14, marginBottom: 12 }}>
               <button onClick={() => open(b)} style={{ display: 'flex', gap: 12, textAlign: 'left', width: '100%', alignItems: 'center' }}>
-                <span style={{ fontSize: 30 }}>{b.service_icon || '🔧'}</span>
-                <div style={{ flex: 1, minWidth: 0 }}><b style={{ letterSpacing: '-.02em', fontSize: 16 }}>{b.service_name}</b><div className="sub">{b.customer_name} · {fmtDate(b.booking_date)} {fmtTime(b.booking_time)}</div><div className="sub" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{b.address}</div></div>
+                <Avatar name={b.customer_name} src={b.customer_photo} size={46} />
+                <div style={{ flex: 1, minWidth: 0 }}><b style={{ letterSpacing: '-.02em', fontSize: 16 }}>{b.service_icon || '🔧'} {b.service_name}</b><div className="sub">{b.customer_name} · {fmtDate(b.booking_date)} {fmtTime(b.booking_time)}</div><div className="sub" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{b.address}</div></div>
               </button>
               <div style={{ display: 'flex', gap: 10, marginTop: 12 }}>
                 <Button variant="danger" size="sm" busy={busyId === b.id + 'rejected'} onClick={() => respond(b, 'rejected')}>Decline</Button>

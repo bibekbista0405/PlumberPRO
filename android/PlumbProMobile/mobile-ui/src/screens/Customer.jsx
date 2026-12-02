@@ -105,11 +105,11 @@ export function Home() {
           </motion.div>
 
           <motion.div variants={rise} className="section"><h2>Services</h2></motion.div>
-          <motion.div variants={rise} className="hscroll">
-            {services.loading ? [0, 1, 2, 3].map((i) => <Skeleton key={i} w={118} h={116} r={22} />) : (services.data?.services || []).map((s) => (
-              <motion.button whileTap={{ scale: .95 }} key={s.id} className="card" onClick={() => nav.push('BookingFlow', { serviceId: s.id })} style={{ width: 136, padding: '8px 8px 12px', textAlign: 'left' }}>
-                <ServiceArt s={s} h={66} />
-                <b style={{ display: 'block', marginTop: 8, fontSize: 13.5, lineHeight: 1.2, letterSpacing: '-.01em', minHeight: 32, padding: '0 4px' }}>{s.name}</b>
+          <motion.div variants={rise} style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 12, padding: '0 18px' }}>
+            {services.loading ? [0, 1, 2, 3].map((i) => <Skeleton key={i} w="100%" h={130} r={22} />) : (services.data?.services || []).map((s) => (
+              <motion.button whileTap={{ scale: .95 }} key={s.id} className="card" onClick={() => nav.push('BookingFlow', { serviceId: s.id })} style={{ width: '100%', padding: '8px 8px 12px', textAlign: 'left' }}>
+                <ServiceArt s={s} h={84} />
+                <b style={{ display: 'block', marginTop: 8, fontSize: 15, lineHeight: 1.25, minHeight: 36, padding: '0 4px' }}>{s.name}</b>
                 {settings.show_service_prices && !s.is_negotiable && Number(s.price) > 0 && <span className="sub" style={{ fontSize: 12 }}>from {Number(s.price).toLocaleString()}</span>}
               </motion.button>))}
           </motion.div>
@@ -140,7 +140,7 @@ function ActiveCard({ b, more, onOpen }) {
     <button className="card press" onClick={onOpen} style={{ width: '100%', textAlign: 'left', padding: 16 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}><span className="live-dot" /><b style={{ fontSize: 12.5, letterSpacing: '.04em', textTransform: 'uppercase', color: 'var(--pt)' }}>Active job{more > 0 ? ` · +${more} more` : ''}</b><span style={{ flex: 1 }} /><StatusPill status={b.status} /></div>
       <div style={{ display: 'flex', gap: 12, alignItems: 'center', margin: '12px 0' }}>
-        <span style={{ fontSize: 30 }}>{b.service_icon || '🔧'}</span>
+        {b.plumber_name ? <Avatar name={b.plumber_name} src={b.plumber_photo} size={46} /> : <span style={{ fontSize: 30 }}>{b.service_icon || '🔧'}</span>}
         <div style={{ flex: 1, minWidth: 0 }}><b style={{ fontSize: 16.5, letterSpacing: '-.02em' }}>{b.service_name}</b><div className="sub">{fmtDate(b.booking_date)} · {fmtTime(b.booking_time)}{b.plumber_name ? ` · ${b.plumber_name}` : ''}</div></div>
         <Icon name="right" size={18} style={{ color: 'var(--muted)' }} />
       </div>
@@ -213,7 +213,7 @@ export function Bookings() {
 export function BookingCard({ b, onOpen, role = 'customer' }) {
   return (
     <motion.button whileTap={{ scale: .98 }} className="card" onClick={onOpen} style={{ width: '100%', textAlign: 'left', padding: 14, display: 'flex', gap: 13, alignItems: 'center', marginBottom: 12 }}>
-      <span style={{ width: 52, height: 52, borderRadius: 18, background: 'color-mix(in srgb,var(--primary) 11%,transparent)', display: 'grid', placeItems: 'center', fontSize: 27, flex: 'none' }}>{b.service_icon || '🔧'}</span>
+      <span style={{ position: 'relative', width: 52, height: 52, borderRadius: 18, background: 'color-mix(in srgb,var(--primary) 11%,transparent)', display: 'grid', placeItems: 'center', fontSize: 27, flex: 'none' }}>{b.service_icon || '🔧'}{(role === 'plumber' ? b.customer_name : b.plumber_name) && <Avatar name={role === 'plumber' ? b.customer_name : b.plumber_name} src={role === 'plumber' ? b.customer_photo : b.plumber_photo} size={26} style={{ position: 'absolute', right: -6, bottom: -6, border: '2px solid var(--surface)' }} />}</span>
       <div style={{ flex: 1, minWidth: 0 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}><b style={{ letterSpacing: '-.02em', fontSize: 16, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{b.service_name}</b><StatusPill status={b.status} /></div>
         <div className="sub" style={{ marginTop: 3 }}>{fmtDate(b.booking_date)} · {fmtTime(b.booking_time)}</div>

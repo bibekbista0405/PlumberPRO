@@ -55,7 +55,7 @@ function CustomerDashboard() {
   const openChat = id => { setSelected(null); setChatId(id); setTab('messages'); loadUnread(); };
   const nextBooking = bookings.find(b => ACTIVE_BOOKING_STATUSES.includes(b.status));
   const bookingActions = b => (<>{b.plumber_id && <button type="button" className="pt-btn ghost" onClick={() => openChat(b.id)}>Message</button>}{['completed', 'reviewed'].includes(b.status) && b.plumber_id && !b.review_id && <button type="button" className="pt-btn solid" onClick={() => setReviewing(b)}>Rate plumber</button>}{!['in_progress', 'completed', 'reviewed', 'cancelled', 'rejected', 'expired'].includes(b.status) && <button type="button" className="pt-btn danger" onClick={() => cancel(b.id)}>Cancel</button>}</>);
-  const bookingCard = (b, spotlight) => <WorkCard key={b.id} spotlight={spotlight} title={b.service_name} subtitle={`Booking #${b.id}`} status={b.status} date={b.booking_date} time={b.booking_time} address={b.address} meta={{ icon: 'users', label: 'Plumber', value: b.plumber_name || 'Awaiting assignment' }} onOpen={() => openBooking(b)}>{bookingActions(b)}</WorkCard>;
+  const bookingCard = (b, spotlight) => <WorkCard key={b.id} spotlight={spotlight} title={b.service_name} subtitle={`Booking #${b.id}`} status={b.status} date={b.booking_date} time={b.booking_time} address={b.address} person={{ name: b.plumber_name, photo: b.plumber_photo }} meta={{ icon: 'users', label: 'Plumber', value: b.plumber_name || 'Awaiting assignment' }} onOpen={() => openBooking(b)}>{bookingActions(b)}</WorkCard>;
 
   return (
     <div className="dashboard-app">
