@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { motion, AnimatePresence, useMotionValue, animate } from 'framer-motion';
+import { motion, AnimatePresence, useMotionValue, useTransform, animate } from 'framer-motion';
 import { Waves, Bubbles, Logo, ArtNearby, ArtBook, ArtTrack } from '../ui/art';
 import { Button } from '../ui/kit';
+import Icon from '../ui/Icon';
 import { haptic, hideSplash } from '../lib/native';
 import { setLang, getLang, LANGS } from '../lib/i18n';
 import { usePerf, setPerfMode } from '../lib/perf';
@@ -10,20 +11,30 @@ const heroBg = 'linear-gradient(165deg,#0a3f37 0%,#0f6659 55%,#13897a 100%)';
 
 export function Splash({ onDone, ready }) {
   const [minDone, setMinDone] = useState(false);
-  useEffect(() => { hideSplash(); const t = setTimeout(() => setMinDone(true), 2600); return () => clearTimeout(t); }, []);
+  useEffect(() => { hideSplash(); const t = setTimeout(() => setMinDone(true), 2400); return () => clearTimeout(t); }, []);
   useEffect(() => { if (minDone && ready) onDone(); }, [minDone, ready, onDone]);
   const word = 'PlumbPro'.split('');
   return (
-    <motion.div className="layer" style={{ background: heroBg, display: 'grid', placeItems: 'center', zIndex: 300 }} exit={{ opacity: 0, scale: 1.04 }} transition={{ duration: .45 }}>
-      <Bubbles count={12} />
-      <div style={{ textAlign: 'center', color: '#fff', position: 'relative', zIndex: 2 }}>
-        <Logo size={104} />
-        <div style={{ display: 'flex', justifyContent: 'center', marginTop: 22, fontSize: 38, fontWeight: 800, letterSpacing: '-.05em' }}>
-          {word.map((ch, i) => <motion.span key={i} initial={{ y: 30, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ delay: 1.2 + i * .05, type: 'spring', stiffness: 320, damping: 20 }} style={{ color: i >= 5 ? '#f2b07c' : '#fff' }}>{ch}</motion.span>)}
+    <motion.div className="layer" style={{ background: heroBg, display: 'grid', placeItems: 'center', zIndex: 300, overflow: 'hidden' }} exit={{ opacity: 0, scale: 1.04 }} transition={{ duration: .45 }}>
+      <div style={{ position: 'absolute', inset: 0, background: 'radial-gradient(circle at 50% 45%, rgba(255,255,255,.16), rgba(255,255,255,0) 58%)' }} />
+      <Bubbles count={14} />
+      <div style={{ textAlign: 'center', color: '#fff', position: 'relative', zIndex: 2, marginTop: -30 }}>
+        {/* The mark is drawn fully from frame 1 so it lines up with the native launch screen (no pop or jump). */}
+        <div style={{ position: 'relative', width: 104, height: 104, margin: '0 auto' }}>
+          {[0, 1].map(i => <motion.span key={i} style={{ position: 'absolute', inset: 0, borderRadius: 30, border: '2px solid rgba(255,255,255,.5)' }} initial={{ scale: 1, opacity: 0 }} animate={{ scale: 1.9, opacity: [0, .55, 0] }} transition={{ delay: .35 + i * .5, duration: 1.5, ease: 'easeOut', repeat: 1 }} />)}
+          <motion.div initial={{ scale: 1 }} animate={{ scale: [1, 1.07, 1] }} transition={{ delay: .3, duration: .9, ease: 'easeInOut' }} style={{ filter: 'drop-shadow(0 14px 26px rgba(0,0,0,.28))' }}>
+            <Logo size={104} animate={false} />
+          </motion.div>
         </div>
-        <motion.p initial={{ opacity: 0 }} animate={{ opacity: .8 }} transition={{ delay: 1.8 }} style={{ marginTop: 6, fontWeight: 600, letterSpacing: '.14em', fontSize: 11.5, textTransform: 'uppercase' }}>Service, made simpler</motion.p>
+        <div style={{ display: 'flex', justifyContent: 'center', marginTop: 26, fontSize: 40, fontWeight: 800, letterSpacing: '-.05em' }}>
+          {word.map((ch, i) => <motion.span key={i} initial={{ y: 26, opacity: 0, filter: 'blur(6px)' }} animate={{ y: 0, opacity: 1, filter: 'blur(0px)' }} transition={{ delay: .45 + i * .06, type: 'spring', stiffness: 260, damping: 20 }} style={{ color: i >= 5 ? '#f0b98a' : '#fff' }}>{ch}</motion.span>)}
+        </div>
+        <motion.p initial={{ opacity: 0, y: 8 }} animate={{ opacity: .85, y: 0 }} transition={{ delay: 1.1, duration: .6 }} style={{ marginTop: 8, fontWeight: 600, letterSpacing: '.14em', fontSize: 11.5, textTransform: 'uppercase' }}>Service, made simpler</motion.p>
+        <div style={{ width: 120, height: 4, borderRadius: 4, background: 'rgba(255,255,255,.2)', margin: '34px auto 0', overflow: 'hidden' }}>
+          <motion.div initial={{ x: '-100%' }} animate={{ x: '0%' }} transition={{ delay: .3, duration: 2, ease: [.22, 1, .36, 1] }} style={{ width: '100%', height: '100%', borderRadius: 4, background: 'linear-gradient(90deg,#f0b98a,#fff)' }} />
+        </div>
       </div>
-      <motion.div initial={{ y: 90 }} animate={{ y: 0 }} transition={{ delay: .3, duration: 1.6, ease: [.22, 1, .36, 1] }} style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 120 }}><Waves color="#e6f1ee" /></motion.div>
+      <motion.div initial={{ y: 90 }} animate={{ y: 0 }} transition={{ delay: .2, duration: 1.4, ease: [.22, 1, .36, 1] }} style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 120 }}><Waves color="#e6f1ee" /></motion.div>
     </motion.div>
   );
 }
@@ -70,36 +81,82 @@ export function LanguageGate({ onDone }) {
   );
 }
 
+const CHIPS = [['Verified', 'check'], ['Reviewed', 'star'], ['Nearby', 'pin']];
+const CHIPS2 = [['1 minute', 'clock'], ['Add photo', 'camera'], ['Pick time', 'calendar']];
+const CHIPS3 = [['Live status', 'wrench'], ['Chat', 'chat'], ['Rate', 'star']];
+const CHIP_SETS = [CHIPS, CHIPS2, CHIPS3];
+const ORB = ['#3fd0b6', '#5fc3e8', '#f0a45f'];
+
+function Burst({ at }) {
+  const n = 14;
+  return (
+    <div style={{ position: 'absolute', left: at.x, top: at.y, zIndex: 50, pointerEvents: 'none' }}>
+      {Array.from({ length: n }).map((_, k) => { const ang = (k / n) * Math.PI * 2, d = 90 + (k % 3) * 38;
+        return <motion.span key={k} initial={{ x: 0, y: 0, scale: .4, opacity: 1 }} animate={{ x: Math.cos(ang) * d, y: Math.sin(ang) * d + 26, scale: 1, opacity: 0 }} transition={{ duration: .85, ease: [.2, .8, .3, 1] }}
+          style={{ position: 'absolute', width: 10, height: 14, marginLeft: -5, marginTop: -7, background: k % 2 ? '#f0b98a' : '#fff', borderRadius: '50% 50% 50% 50% / 62% 62% 38% 38%' }} />; })}
+    </div>
+  );
+}
+
 export function Onboarding({ onDone }) {
   const [i, setI] = useState(0);
+  const [burst, setBurst] = useState(null);
+  const dragX = useMotionValue(0);
+  const artX = useTransform(dragX, (v) => v * .35);
+  const txtX = useTransform(dragX, (v) => v * .12);
   const last = i === SLIDES.length - 1;
   const go = (n) => { if (n < 0 || n >= SLIDES.length) return; haptic.select(); setI(n); };
+  const finish = (signIn, e) => {
+    if (signIn) return onDone(true);
+    haptic.select();
+    if (e && e.currentTarget) { const r = e.currentTarget.getBoundingClientRect(); setBurst({ x: r.left + r.width / 2, y: r.top + r.height / 2, k: Date.now() }); }
+    setTimeout(() => onDone(false), 520);
+  };
   return (
-    <motion.div className="layer" style={{ zIndex: 250, color: '#fff', background: SLIDES[0].bg }} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: .45 }}>
-      {SLIDES.map((S, n) => <motion.div key={`bg${n}`} style={{ position: 'absolute', inset: 0, background: S.bg }} animate={{ opacity: n === i ? 1 : 0 }} transition={{ duration: .7 }} />)}
-      <Bubbles count={8} />
-      <div style={{ position: 'absolute', top: 'calc(var(--sat) + 12px)', right: 14, zIndex: 5, minHeight: 48 }}>{!last && <motion.button initial={{ opacity: 0 }} animate={{ opacity: .9 }} style={{ color: '#fff', fontWeight: 700, padding: '12px 14px', fontSize: 16 }} onClick={() => onDone(false)}>Skip</motion.button>}</div>
-      <motion.div style={{ position: 'absolute', inset: 0 }} drag="x" dragConstraints={{ left: 0, right: 0 }} dragElastic={.2} onDragEnd={(_, p) => { if (p.offset.x < -60 || p.velocity.x < -400) go(i + 1); else if (p.offset.x > 60 || p.velocity.x > 400) go(i - 1); }}>
-        {SLIDES.map((S, n) => { const Art = S.art; const off = n - i; return (
-          <motion.div key={n} initial={false} animate={{ x: `${off * 100}%`, opacity: off === 0 ? 1 : 0, scale: off === 0 ? 1 : .94 }} transition={SPRING} style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', pointerEvents: off === 0 ? 'auto' : 'none' }} aria-hidden={off !== 0}>
-            <div style={{ flex: 1, display: 'grid', placeItems: 'center', paddingTop: 'var(--sat)' }}>
-              <motion.div animate={{ y: off === 0 ? 0 : 16 }} transition={SPRING}><Art /></motion.div>
+    <motion.div className="layer" style={{ zIndex: 250, color: '#fff', background: SLIDES[0].bg, overflow: 'hidden' }} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, scale: 1.03 }} transition={{ duration: .45 }}>
+      {SLIDES.map((S, n) => <motion.div key={`bg${n}`} style={{ position: 'absolute', inset: 0, background: S.bg }} animate={{ opacity: n === i ? 1 : 0 }} transition={{ duration: .8 }} />)}
+      {/* ambient light: two slow drifting orbs that change colour per slide */}
+      <motion.div style={{ position: 'absolute', width: 340, height: 340, borderRadius: '50%', filter: 'blur(60px)', top: -80, left: -90, opacity: .45 }} animate={{ background: ORB[i], x: [0, 40, 0], y: [0, 30, 0] }} transition={{ background: { duration: .8 }, x: { duration: 9, repeat: Infinity, ease: 'easeInOut' }, y: { duration: 9, repeat: Infinity, ease: 'easeInOut' } }} />
+      <motion.div style={{ position: 'absolute', width: 300, height: 300, borderRadius: '50%', filter: 'blur(70px)', bottom: 40, right: -100, opacity: .3 }} animate={{ background: ORB[(i + 1) % 3], x: [0, -36, 0], y: [0, -28, 0] }} transition={{ background: { duration: .8 }, x: { duration: 11, repeat: Infinity, ease: 'easeInOut' }, y: { duration: 11, repeat: Infinity, ease: 'easeInOut' } }} />
+      <Bubbles count={10} />
+      <div style={{ position: 'absolute', top: 'calc(var(--sat) + 12px)', left: 20, right: 14, zIndex: 5, minHeight: 48, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+        <motion.div initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: .3 }} style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 800, fontSize: 17, letterSpacing: '-.03em' }}><Logo size={30} animate={false} />PlumbPro</motion.div>
+        <div style={{ minWidth: 70, textAlign: 'right' }}>{!last && <motion.button initial={{ opacity: 0 }} animate={{ opacity: .9 }} whileTap={{ scale: .94 }} style={{ color: '#fff', fontWeight: 700, padding: '12px 14px', fontSize: 16 }} onClick={() => finish(false)}>Skip</motion.button>}</div>
+      </div>
+      <motion.div style={{ position: 'absolute', inset: 0, x: dragX }} drag="x" dragConstraints={{ left: 0, right: 0 }} dragElastic={.2} onDragEnd={(_, p) => { if (p.offset.x < -60 || p.velocity.x < -400) go(i + 1); else if (p.offset.x > 60 || p.velocity.x > 400) go(i - 1); }}>
+        {SLIDES.map((S, n) => { const Art = S.art; const off = n - i; const on = off === 0; return (
+          <motion.div key={n} initial={false} animate={{ x: `${off * 100}%`, opacity: on ? 1 : 0, scale: on ? 1 : .92 }} transition={SPRING} style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', pointerEvents: on ? 'auto' : 'none' }}>
+            <div style={{ flex: 1, display: 'grid', placeItems: 'center', paddingTop: 'calc(var(--sat) + 40px)' }}>
+              <motion.div style={{ x: artX }}>
+                <motion.div initial={false} animate={on ? { y: 0, scale: 1, opacity: 1, rotate: 0 } : { y: 30, scale: .85, opacity: 0, rotate: -4 }} transition={{ ...SPRING, delay: on ? .12 : 0 }}>
+                  <motion.div animate={on ? { y: [0, -9, 0] } : { y: 0 }} transition={on ? { duration: 4.2, repeat: Infinity, ease: 'easeInOut', delay: .8 } : { duration: .2 }}><Art /></motion.div>
+                </motion.div>
+              </motion.div>
             </div>
-            <div style={{ padding: '0 28px 150px', minHeight: 260 }}>
-              <h1 style={{ fontSize: 32, fontWeight: 800, letterSpacing: '-.04em', lineHeight: 1.1, margin: '0 0 12px' }}>{S.title}</h1>
-              <p style={{ fontSize: 17, lineHeight: 1.5, opacity: .9 }}>{S.text}</p>
-            </div>
+            <motion.div style={{ padding: '0 28px 168px', minHeight: 290, x: txtX }}>
+              <motion.h1 initial={false} animate={on ? { y: 0, opacity: 1, filter: 'blur(0px)' } : { y: 22, opacity: 0, filter: 'blur(6px)' }} transition={{ ...SPRING, delay: on ? .2 : 0 }} style={{ fontSize: 32, fontWeight: 800, letterSpacing: '-.04em', lineHeight: 1.1, margin: '0 0 12px' }}>{S.title}</motion.h1>
+              <motion.p initial={false} animate={on ? { y: 0, opacity: .92 } : { y: 16, opacity: 0 }} transition={{ ...SPRING, delay: on ? .3 : 0 }} style={{ fontSize: 17, lineHeight: 1.5 }}>{S.text}</motion.p>
+              <div style={{ display: 'flex', gap: 8, marginTop: 18, flexWrap: 'wrap' }}>
+                {CHIP_SETS[n].map(([t, ic], k) => (
+                  <motion.span key={t} initial={false} animate={on ? { y: 0, opacity: 1, scale: 1 } : { y: 14, opacity: 0, scale: .9 }} transition={{ ...SPRING, delay: on ? .42 + k * .08 : 0 }} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '8px 13px', borderRadius: 99, background: 'rgba(255,255,255,.16)', border: '1px solid rgba(255,255,255,.22)', fontWeight: 700, fontSize: 14 }}><Icon name={ic} size={16} stroke={2.2} />{t}</motion.span>
+                ))}
+              </div>
+            </motion.div>
           </motion.div>); })}
       </motion.div>
       <div style={{ position: 'absolute', left: 0, right: 0, bottom: 0, padding: '0 28px calc(var(--sab) + 26px)', zIndex: 6 }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <div className="dots">{SLIDES.map((_, n) => <i key={n} className={n === i ? 'on' : ''} onClick={() => go(n)} />)}</div>
-          <motion.button whileTap={{ scale: .94 }} onClick={() => (last ? onDone(false) : go(i + 1))} layout transition={SPRING} style={{ height: 60, minWidth: 60, padding: last ? '0 28px' : 0, borderRadius: 30, background: '#fff', color: '#0a3f37', fontWeight: 800, fontSize: 18, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, boxShadow: '0 12px 30px rgba(0,0,0,.25)' }}>
-            {last ? 'Explore the app' : <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round"><path d="m9 5 7 7-7 7" /></svg>}
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>{SLIDES.map((_, n) => <motion.i key={n} onClick={() => go(n)} animate={{ width: n === i ? 30 : 9, opacity: n === i ? 1 : .5 }} transition={SPRING} style={{ display: 'block', height: 9, borderRadius: 9, background: '#fff', cursor: 'pointer' }} />)}</div>
+          <motion.button whileTap={{ scale: .93 }} onClick={(e) => (last ? finish(false, e) : go(i + 1))} layout transition={SPRING} style={{ position: 'relative', overflow: 'hidden', height: 60, minWidth: 60, padding: last ? '0 28px' : 0, borderRadius: 30, background: '#fff', color: '#0a3f37', fontWeight: 800, fontSize: 18, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, boxShadow: '0 12px 30px rgba(0,0,0,.25)' }}>
+            {last && <motion.span initial={{ x: '-120%' }} animate={{ x: '220%' }} transition={{ duration: 1.6, repeat: Infinity, repeatDelay: 1.4, ease: 'easeInOut' }} style={{ position: 'absolute', top: 0, bottom: 0, width: 50, background: 'linear-gradient(90deg,transparent,rgba(15,102,89,.22),transparent)', transform: 'skewX(-20deg)' }} />}
+            <span style={{ position: 'relative', display: 'inline-flex', alignItems: 'center' }}>
+              {last ? 'Explore the app' : <motion.svg animate={{ x: [0, 5, 0] }} transition={{ duration: 1.3, repeat: Infinity, ease: 'easeInOut' }} width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round"><path d="m9 5 7 7-7 7" /></motion.svg>}
+            </span>
           </motion.button>
         </div>
-        <div style={{ minHeight: 50, marginTop: 8 }}>{last && <motion.button initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} onClick={() => onDone(true)} style={{ display: 'block', margin: '0 auto', color: '#fff', fontWeight: 700, opacity: .95, padding: 12, fontSize: 15.5 }}>I already have an account · Sign in</motion.button>}</div>
+        <div style={{ minHeight: 50, marginTop: 8 }}>{last && <motion.button initial={{ opacity: 0, y: 8 }} animate={{ opacity: .95, y: 0 }} transition={{ delay: .3 }} onClick={() => finish(true)} style={{ display: 'block', margin: '0 auto', color: '#fff', fontWeight: 700, padding: 12, fontSize: 15.5 }}>I already have an account · Sign in</motion.button>}</div>
       </div>
+      {burst && <Burst key={burst.k} at={burst} />}
     </motion.div>
   );
 }
