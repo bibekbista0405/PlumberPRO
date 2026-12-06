@@ -23,6 +23,14 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
+            <!-- Lets the website open the app: plumbpro://open (used by the "Open in app" button on the mobile site). -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="plumbpro" android:host="open" />
+            </intent-filter>
+
         </activity>
 
         <!-- Push notifications (Firebase Cloud Messaging) -->

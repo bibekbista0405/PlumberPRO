@@ -109,3 +109,12 @@ function scrollFocused() {
   const el = document.activeElement;
   if (el && /INPUT|TEXTAREA/.test(el.tagName)) setTimeout(() => el.scrollIntoView({ block: 'center', behavior: 'smooth' }), 80);
 }
+
+// Asks for location permission once (used by onboarding). Resolves 'granted' | 'denied' | 'unavailable'.
+export async function askLocationPermission() {
+  try {
+    if (isNative) { const r = await Geolocation.requestPermissions(); return r.location === 'granted' || r.coarseLocation === 'granted' ? 'granted' : 'denied'; }
+    if (!navigator.geolocation) return 'unavailable';
+    return await new Promise((res) => { const t = setTimeout(() => res('denied'), 8000); navigator.geolocation.getCurrentPosition(() => { clearTimeout(t); res('granted'); }, () => { clearTimeout(t); res('denied'); }, { timeout: 7000 }); });
+  } catch { return 'unavailable'; }
+}

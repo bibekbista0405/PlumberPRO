@@ -10,11 +10,11 @@ import { useNav } from '../state/nav';
 const PROFESSIONS = ['Plumber', 'Pipe fitter', 'Drain specialist', 'Water heater tech', 'Bathroom & fixtures', 'Leak detection'];
 const checkPw = (p) => { let s = 0; if (p.length >= 6) s++; if (p.length >= 10) s++; if (/[A-Z]/.test(p) && /[a-z]/.test(p)) s++; if (/\d/.test(p) || /[^A-Za-z0-9]/.test(p)) s++; return Math.min(s, 4); };
 
-export default function Auth({ mode: startMode = 'login', pop }) {
+export default function Auth({ mode: startMode = 'login', role: startRole = 'customer', pop }) {
   const { login, register } = useAuth(); const nav = useNav();
   const geo = useGeo(); const toast = useToast();
   const [mode, setMode] = useState(startMode);
-  const [role, setRole] = useState('customer');
+  const [role, setRole] = useState(startRole === 'plumber' ? 'plumber' : 'customer');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [f, setF] = useState({ name: '', email: '', phone: '', password: '', profession: 'Plumber', experience: '0', area: '', lat: null, lng: null, terms: false });

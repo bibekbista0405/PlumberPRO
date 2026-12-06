@@ -4,7 +4,7 @@
 //
 //   npm run ota -- --notes "a; b"            publish a new bundle (patch number is incremented automatically)
 //   npm run ota -- --notes "..." --mandatory  install immediately instead of on next app start
-//   npm run ota -- --apk-version 1.4.0 --apk-code 5 --apk-url https://github.com/<you>/<repo>/releases/latest --notes "..."
+//   npm run ota -- --apk-version 1.5.0 --apk-code 6 --apk-url https://github.com/<you>/<repo>/releases/latest --notes "..."
 //                                             announce a NEW APK (for native changes); apps show an "Update available" card
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -36,7 +36,7 @@ const notes = (val('notes') || '').split(';').map((s) => s.trim()).filter(Boolea
 // ---- announce a new APK only ----
 if (val('apk-version')) {
   const code = Number(val('apk-code')); const url = val('apk-url');
-  if (!code || !url || !/^https:\/\//i.test(url)) die('Use: --apk-version 1.4.0 --apk-code 5 --apk-url https://… (code is the new versionCode).');
+  if (!code || !url || !/^https:\/\//i.test(url)) die('Use: --apk-version 1.5.0 --apk-code 6 --apk-url https://… (code is the new versionCode).');
   manifest.apk = { versionName: val('apk-version'), versionCode: code, url, notes };
   writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + '\n');
   console.log(`Announced APK ${val('apk-version')} (code ${code}). Commit and push ${manifestPath}`);

@@ -150,7 +150,7 @@ export default function Shell({ openAuth }) {
   const unread = useData('unread', api.unreadCount, { interval: 30000, enabled: !!user && !!tabs });
   const toast = useToast();
   const visited = useRef(new Set(['home']));
-  useEffect(() => { if (openAuth) nav.push('Auth', { mode: 'login' }); }, [openAuth]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (openAuth) nav.push('Auth', typeof openAuth === 'object' ? openAuth : { mode: 'login' }); }, [openAuth]); // eslint-disable-line react-hooks/exhaustive-deps
   // Press back twice at the very top level to leave the app (instead of exiting by accident).
   const lastBack = useRef(0);
   useBackHandler(nav.stack.length === 0 && nav.tab === 'home' ? () => {

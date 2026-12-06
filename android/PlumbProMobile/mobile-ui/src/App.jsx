@@ -18,7 +18,7 @@ function Root() {
   const [pickLang, setPickLang] = useState(!hasChosenLang() && !seen());
   const doneSplash = useCallback(() => setSplash(false), []);
   const [wantAuth, setWantAuth] = useState(false);
-  const doneOnboard = (openAuth) => { try { localStorage.setItem('pp_onboarded', '1'); } catch { /* ignore */ } setWantAuth(!!openAuth); setOnboard(false); };
+  const doneOnboard = (openAuth, opts) => { try { localStorage.setItem('pp_onboarded', '1'); } catch { /* ignore */ } setWantAuth(opts && opts.auth ? { ...opts.auth } : (openAuth ? true : false)); setOnboard(false); };
   useEffect(() => { watchKeyboard(); }, []);
   const view = splash ? 'splash' : pickLang && !user ? 'language' : onboard && !user ? 'onboard' : 'app';
   return (

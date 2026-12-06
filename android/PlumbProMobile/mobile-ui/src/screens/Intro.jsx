@@ -3,7 +3,8 @@ import { motion, AnimatePresence, useMotionValue, useTransform, animate } from '
 import { Waves, Bubbles, Logo, ArtNearby, ArtBook, ArtTrack } from '../ui/art';
 import { Button } from '../ui/kit';
 import Icon from '../ui/Icon';
-import { haptic, hideSplash } from '../lib/native';
+import { haptic, hideSplash, askLocationPermission } from '../lib/native';
+import { enablePush, pushAvailable } from '../lib/push';
 import { setLang, getLang, LANGS } from '../lib/i18n';
 import { usePerf, setPerfMode } from '../lib/perf';
 
@@ -85,7 +86,9 @@ const CHIPS = [['Verified', 'check'], ['Reviewed', 'star'], ['Nearby', 'pin']];
 const CHIPS2 = [['1 minute', 'clock'], ['Add photo', 'camera'], ['Pick time', 'calendar']];
 const CHIPS3 = [['Live status', 'wrench'], ['Chat', 'chat'], ['Rate', 'star']];
 const CHIP_SETS = [CHIPS, CHIPS2, CHIPS3];
-const ORB = ['#3fd0b6', '#5fc3e8', '#f0a45f'];
+const ORB = ['#3fd0b6', '#5fc3e8', '#f0a45f', '#5fc3e8', '#3fd0b6'];
+const BGS = [...SLIDES.map((S) => S.bg), 'linear-gradient(165deg,#0a3f37,#11708a)', 'linear-gradient(165deg,#103f4a,#0f6659)'];
+const TOTAL = 5; // 3 info slides, who-are-you, permissions
 
 function Burst({ at }) {
   const n = 14;
@@ -98,33 +101,78 @@ function Burst({ at }) {
   );
 }
 
+
+const ROLES = [
+  { id: 'customer', icon: 'pin', title: 'I need a plumber', text: 'Find, book and track a repair.' },
+  { id: 'plumber', icon: 'wrench', title: 'I am a plumber', text: 'Get job requests and grow my work.' },
+];
+const stagger = (on, k) => ({ initial: false, animate: on ? { y: 0, opacity: 1 } : { y: 26, opacity: 0 }, transition: { ...SPRING, delay: on ? .15 + k * .09 : 0 } });
+
+function PermCard({ icon, title, text, state, onAllow, k, on }) {
+  const done = state === 'granted', denied = state === 'denied', busy = state === 'busy';
+  return (
+    <motion.div {...stagger(on, k)} style={{ display: 'flex', alignItems: 'center', gap: 14, padding: 14, borderRadius: 22, background: 'rgba(255,255,255,.14)', border: '1px solid rgba(255,255,255,.22)' }}>
+      <span style={{ width: 50, height: 50, borderRadius: 16, background: done ? '#3fd0b6' : 'rgba(255,255,255,.2)', display: 'grid', placeItems: 'center', flex: 'none', transition: 'background .3s' }}><Icon name={done ? 'check' : icon} size={24} stroke={2.4} /></span>
+      <span style={{ flex: 1 }}><b style={{ display: 'block', fontSize: 17 }}>{title}</b><span style={{ fontSize: 13.5, opacity: .85, lineHeight: 1.35, display: 'block' }}>{denied ? 'Not allowed. You can turn it on later in Settings.' : text}</span></span>
+      <motion.button whileTap={{ scale: .94 }} disabled={done || busy} onClick={onAllow} style={{ minWidth: 76, height: 44, borderRadius: 14, background: done ? 'transparent' : '#fff', color: done ? '#fff' : '#0a3f37', fontWeight: 800, fontSize: 15, opacity: busy ? .7 : 1 }}>{done ? 'On' : busy ? '…' : 'Allow'}</motion.button>
+    </motion.div>
+  );
+}
+
+// Steps 4 and 5 of the intro: choose a role, then switch on location and alerts.
+function ExtraStep({ n, on, off, role, setRole, perm, setPerm }) {
+  const wrap = { position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', padding: 'calc(var(--sat) + 78px) 24px 170px', pointerEvents: on ? 'auto' : 'none' };
+  const ask = async (key, fn) => { setPerm((p) => ({ ...p, [key]: 'busy' })); haptic.select(); const r = await fn(); setPerm((p) => ({ ...p, [key]: r === 'granted' ? 'granted' : 'denied' })); if (r === 'granted') haptic.success && haptic.success(); };
+  return (
+    <motion.div initial={false} animate={{ x: `${off * 100}%`, opacity: on ? 1 : 0, scale: on ? 1 : .92 }} transition={SPRING} style={wrap}>
+      <motion.h1 {...stagger(on, 0)} style={{ fontSize: 32, fontWeight: 800, letterSpacing: '-.04em', lineHeight: 1.1, margin: '0 0 10px' }}>{n === 3 ? 'How will you use PlumbPro?' : 'Two quick things that help'}</motion.h1>
+      <motion.p {...stagger(on, 1)} style={{ fontSize: 17, lineHeight: 1.45, opacity: .9, margin: '0 0 22px' }}>{n === 3 ? 'Pick one. You can look around first without an account.' : 'Both are optional. You can change them any time in Settings.'}</motion.p>
+      <div style={{ display: 'grid', gap: 14 }}>
+        {n === 3 ? ROLES.map((r, k) => { const sel = role === r.id; return (
+          <motion.button key={r.id} {...stagger(on, k + 2)} whileTap={{ scale: .97 }} onClick={() => { haptic.select(); setRole(r.id); }} style={{ display: 'flex', alignItems: 'center', gap: 16, minHeight: 104, padding: '0 20px', borderRadius: 26, textAlign: 'left', color: sel ? '#0a3f37' : '#fff', background: sel ? '#fff' : 'rgba(255,255,255,.14)', border: sel ? '2px solid #f0b98a' : '1px solid rgba(255,255,255,.25)', boxShadow: sel ? '0 14px 32px rgba(0,0,0,.25)' : 'none', transition: 'background .3s, color .3s, box-shadow .3s' }}>
+            <span style={{ width: 58, height: 58, borderRadius: 19, display: 'grid', placeItems: 'center', background: sel ? '#0f6659' : 'rgba(255,255,255,.2)', color: '#fff', flex: 'none', transition: 'background .3s' }}><Icon name={r.icon} size={28} stroke={2.2} /></span>
+            <span style={{ flex: 1 }}><b style={{ display: 'block', fontSize: 21 }}>{r.title}</b><span style={{ fontSize: 14.5, opacity: .8 }}>{r.text}</span></span>
+            <motion.span animate={{ scale: sel ? 1 : 0, opacity: sel ? 1 : 0 }} transition={SPRING} style={{ width: 28, height: 28, borderRadius: 14, background: '#0f6659', color: '#fff', display: 'grid', placeItems: 'center', flex: 'none' }}><Icon name="check" size={16} stroke={3} /></motion.span>
+          </motion.button>); })
+          : <>
+            <PermCard k={2} on={on} icon="pin" title="Find plumbers near you" text="Uses your location to show who is close." state={perm.loc} onAllow={() => ask('loc', askLocationPermission)} />
+            <PermCard k={3} on={on} icon="bell" title="Job and chat alerts" text="A sound and a notification when a plumber answers." state={perm.push} onAllow={() => ask('push', async () => (pushAvailable ? enablePush() : 'denied'))} />
+          </>}
+      </div>
+    </motion.div>
+  );
+}
+
 export function Onboarding({ onDone }) {
   const [i, setI] = useState(0);
   const [burst, setBurst] = useState(null);
+  const [role, setRole] = useState('customer');
+  const [perm, setPerm] = useState({ loc: 'idle', push: 'idle' });
   const dragX = useMotionValue(0);
   const artX = useTransform(dragX, (v) => v * .35);
   const txtX = useTransform(dragX, (v) => v * .12);
-  const last = i === SLIDES.length - 1;
-  const go = (n) => { if (n < 0 || n >= SLIDES.length) return; haptic.select(); setI(n); };
+  const last = i === TOTAL - 1;
+  const go = (n) => { if (n < 0 || n >= TOTAL) return; haptic.select(); setI(n); };
   const finish = (signIn, e) => {
     if (signIn) return onDone(true);
     haptic.select();
     if (e && e.currentTarget) { const r = e.currentTarget.getBoundingClientRect(); setBurst({ x: r.left + r.width / 2, y: r.top + r.height / 2, k: Date.now() }); }
-    setTimeout(() => onDone(false), 520);
+    const opts = role === 'plumber' ? { auth: { mode: 'register', role: 'plumber' } } : null;
+    setTimeout(() => onDone(false, opts), 520);
   };
   return (
     <motion.div className="layer" style={{ zIndex: 250, color: '#fff', background: SLIDES[0].bg, overflow: 'hidden' }} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, scale: 1.03 }} transition={{ duration: .45 }}>
-      {SLIDES.map((S, n) => <motion.div key={`bg${n}`} style={{ position: 'absolute', inset: 0, background: S.bg }} animate={{ opacity: n === i ? 1 : 0 }} transition={{ duration: .8 }} />)}
+      {BGS.map((bg, n) => <motion.div key={`bg${n}`} style={{ position: 'absolute', inset: 0, background: bg }} animate={{ opacity: n === i ? 1 : 0 }} transition={{ duration: .8 }} />)}
       {/* ambient light: two slow drifting orbs that change colour per slide */}
       <motion.div style={{ position: 'absolute', width: 340, height: 340, borderRadius: '50%', filter: 'blur(60px)', top: -80, left: -90, opacity: .45 }} animate={{ background: ORB[i], x: [0, 40, 0], y: [0, 30, 0] }} transition={{ background: { duration: .8 }, x: { duration: 9, repeat: Infinity, ease: 'easeInOut' }, y: { duration: 9, repeat: Infinity, ease: 'easeInOut' } }} />
-      <motion.div style={{ position: 'absolute', width: 300, height: 300, borderRadius: '50%', filter: 'blur(70px)', bottom: 40, right: -100, opacity: .3 }} animate={{ background: ORB[(i + 1) % 3], x: [0, -36, 0], y: [0, -28, 0] }} transition={{ background: { duration: .8 }, x: { duration: 11, repeat: Infinity, ease: 'easeInOut' }, y: { duration: 11, repeat: Infinity, ease: 'easeInOut' } }} />
+      <motion.div style={{ position: 'absolute', width: 300, height: 300, borderRadius: '50%', filter: 'blur(70px)', bottom: 40, right: -100, opacity: .3 }} animate={{ background: ORB[(i + 1) % ORB.length], x: [0, -36, 0], y: [0, -28, 0] }} transition={{ background: { duration: .8 }, x: { duration: 11, repeat: Infinity, ease: 'easeInOut' }, y: { duration: 11, repeat: Infinity, ease: 'easeInOut' } }} />
       <Bubbles count={10} />
       <div style={{ position: 'absolute', top: 'calc(var(--sat) + 12px)', left: 20, right: 14, zIndex: 5, minHeight: 48, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
         <motion.div initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: .3 }} style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 800, fontSize: 17, letterSpacing: '-.03em' }}><Logo size={30} animate={false} />PlumbPro</motion.div>
         <div style={{ minWidth: 70, textAlign: 'right' }}>{!last && <motion.button initial={{ opacity: 0 }} animate={{ opacity: .9 }} whileTap={{ scale: .94 }} style={{ color: '#fff', fontWeight: 700, padding: '12px 14px', fontSize: 16 }} onClick={() => finish(false)}>Skip</motion.button>}</div>
       </div>
       <motion.div style={{ position: 'absolute', inset: 0, x: dragX }} drag="x" dragConstraints={{ left: 0, right: 0 }} dragElastic={.2} onDragEnd={(_, p) => { if (p.offset.x < -60 || p.velocity.x < -400) go(i + 1); else if (p.offset.x > 60 || p.velocity.x > 400) go(i - 1); }}>
-        {SLIDES.map((S, n) => { const Art = S.art; const off = n - i; const on = off === 0; return (
+        {BGS.map((_, n) => { const S = SLIDES[n]; const Art = S && S.art; const off = n - i; const on = off === 0; if (!S) return <ExtraStep key={n} n={n} on={on} off={off} role={role} setRole={setRole} perm={perm} setPerm={setPerm} />; return (
           <motion.div key={n} initial={false} animate={{ x: `${off * 100}%`, opacity: on ? 1 : 0, scale: on ? 1 : .92 }} transition={SPRING} style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', pointerEvents: on ? 'auto' : 'none' }}>
             <div style={{ flex: 1, display: 'grid', placeItems: 'center', paddingTop: 'calc(var(--sat) + 40px)' }}>
               <motion.div style={{ x: artX }}>
@@ -146,11 +194,11 @@ export function Onboarding({ onDone }) {
       </motion.div>
       <div style={{ position: 'absolute', left: 0, right: 0, bottom: 0, padding: '0 28px calc(var(--sab) + 26px)', zIndex: 6 }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>{SLIDES.map((_, n) => <motion.i key={n} onClick={() => go(n)} animate={{ width: n === i ? 30 : 9, opacity: n === i ? 1 : .5 }} transition={SPRING} style={{ display: 'block', height: 9, borderRadius: 9, background: '#fff', cursor: 'pointer' }} />)}</div>
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>{BGS.map((_, n) => <motion.i key={n} onClick={() => go(n)} animate={{ width: n === i ? 30 : 9, opacity: n === i ? 1 : .5 }} transition={SPRING} style={{ display: 'block', height: 9, borderRadius: 9, background: '#fff', cursor: 'pointer' }} />)}</div>
           <motion.button whileTap={{ scale: .93 }} onClick={(e) => (last ? finish(false, e) : go(i + 1))} layout transition={SPRING} style={{ position: 'relative', overflow: 'hidden', height: 60, minWidth: 60, padding: last ? '0 28px' : 0, borderRadius: 30, background: '#fff', color: '#0a3f37', fontWeight: 800, fontSize: 18, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, boxShadow: '0 12px 30px rgba(0,0,0,.25)' }}>
             {last && <motion.span initial={{ x: '-120%' }} animate={{ x: '220%' }} transition={{ duration: 1.6, repeat: Infinity, repeatDelay: 1.4, ease: 'easeInOut' }} style={{ position: 'absolute', top: 0, bottom: 0, width: 50, background: 'linear-gradient(90deg,transparent,rgba(15,102,89,.22),transparent)', transform: 'skewX(-20deg)' }} />}
             <span style={{ position: 'relative', display: 'inline-flex', alignItems: 'center' }}>
-              {last ? 'Explore the app' : <motion.svg animate={{ x: [0, 5, 0] }} transition={{ duration: 1.3, repeat: Infinity, ease: 'easeInOut' }} width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round"><path d="m9 5 7 7-7 7" /></motion.svg>}
+              {last ? (role === 'plumber' ? 'Create my account' : 'Let\'s go') : <motion.svg animate={{ x: [0, 5, 0] }} transition={{ duration: 1.3, repeat: Infinity, ease: 'easeInOut' }} width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round"><path d="m9 5 7 7-7 7" /></motion.svg>}
             </span>
           </motion.button>
         </div>

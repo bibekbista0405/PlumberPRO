@@ -171,6 +171,7 @@ app.use('/api/push', pushRoutes);
 app.use('/api/feedback', feedbackRoutes);
 app.use('/api/media', require('./routes/media'));
 app.use('/api/settings', settingsRoutes);
+app.use('/api/app', require('./routes/app'));
 
 // In local/combined deployments, optionally serve the React build from this
 // Express server (useful for a single local tunnel). On Vercel the frontend is

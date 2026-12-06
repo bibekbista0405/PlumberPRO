@@ -100,7 +100,7 @@ function Navbar() {
       </Link>
       <nav className={`nav-links ${menuOpen ? 'active' : ''}`} aria-label="Main navigation" ref={navRef}>
         <span className="nav-drop" style={{ transform: `translateX(${glide.x - 4}px)`, opacity: glide.ready ? 1 : 0 }} aria-hidden="true"><i key={location.pathname} /></span>
-        {[['/', 'Home'], ['/services', 'Services'], ['/about', 'About'], ['/blog', 'Blog'], ['/book-plumber', 'Book a Plumber'], ['/contact', 'Contact']].map(([to, label]) => (
+        {[['/', 'Home'], ['/services', 'Services'], ['/about', 'About'], ['/blog', 'Blog'], ['/book-plumber', 'Book a Plumber'], ['/contact', 'Contact'], ['/app', 'Get the App']].map(([to, label]) => (
           <Link key={to} className={active(to)} to={to} onClick={close}><span className="nl-text"><span data-text={label}>{label}</span></span></Link>
         ))}
         <div className="nav-mobile-actions">
