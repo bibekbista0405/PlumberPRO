@@ -48,8 +48,8 @@
 .hamburger.active span:nth-child(1){transform:translateY(7px) rotate(45deg)}.hamburger.active span:nth-child(2){opacity:0}.hamburger.active span:nth-child(3){transform:translateY(-6px) rotate(-45deg)}
 .nav-mobile-actions{display:none}
 
-@media(max-width:1120px){.navbar-container{gap:14px;padding-left:16px}.brand{min-width:150px;flex-basis:150px}.nav-links{gap:20px}.nav-links>a{font-size:.8rem}.nav-actions .nav-outline{display:none}}
-@media(max-width:760px){
+@media(max-width:1280px){.navbar-container{gap:12px;padding-left:16px}.brand{min-width:0;flex-basis:auto}.nav-links{gap:16px}.nav-links>a{font-size:.8rem}.nav-actions .nav-outline{display:none}}
+@media(max-width:1060px){
   .navbar{padding:8px 10px 0}
   .navbar-container{padding:6px 8px 6px 14px;min-height:60px;border-radius:22px;gap:10px}
   .navbar-container::after{left:22px;right:22px}

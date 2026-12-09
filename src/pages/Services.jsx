@@ -18,7 +18,7 @@ function Services() {
     path: '/services',
   });
   return (
-    <div className="services-page">
+    <main className="services-page">
       <h1>Our Services</h1>
       <p className="page-lead">Reliable plumbing solutions, now powered by real bookings and service management.</p>
       <div className="services-container">
@@ -36,7 +36,7 @@ function Services() {
           </div>
         ))}
       </div>
-    </div>
+    </main>
   );
 }
 export default Services;

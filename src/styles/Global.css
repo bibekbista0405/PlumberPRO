@@ -17,7 +17,7 @@
 html[data-lang=ne] body{font-family:'Noto Sans Devanagari','Mukta',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif}
 html[data-lang=ne] h1,html[data-lang=ne] h2,html[data-lang=ne] h3{letter-spacing:0;line-height:1.25}
 .lang-toggle-mobile{align-self:flex-start;margin-bottom:6px}
-@media(max-width:900px){.nav-actions .lang-toggle{display:none}}
+@media(max-width:1060px){.nav-actions .lang-toggle{display:none}}
 .lang-toggle{flex-direction:row;flex-wrap:nowrap;width:auto;white-space:nowrap;align-items:center}
 .lang-toggle button{display:inline-flex;align-items:center;justify-content:center;width:auto;white-space:nowrap;box-shadow:none;transform:none;margin:0}
 .lang-toggle button{border:0!important;background:transparent!important;color:inherit!important;border-radius:999px!important;padding:0 12px!important;min-height:34px!important;height:auto!important}
@@ -29,3 +29,17 @@ html[data-lang=ne] h1,html[data-lang=ne] h2,html[data-lang=ne] h3{letter-spacing
 .skip-link:focus{top:12px;outline:3px solid #fff;outline-offset:2px}
 .pt-search:focus-within,.ib-search:focus-within,.search-input-wrap:focus-within,.chat-composer:focus-within{outline:3px solid #0f6659;outline-offset:2px}
 main:focus{outline:none}
+
+/* v1.7.1: nav and announcement polish */
+.announce-pulse{position:static!important;flex:none;margin-right:12px}
+@media(max-width:700px){.announce-pulse{display:none}}
+.nav-actions .nav-primary,.nav-actions .nav-outline,.nav-links>a,.nav-actions a{white-space:nowrap}
+.brand-word small{white-space:nowrap}
+@media(max-width:1280px){.brand-word small{display:none}}
+
+/* v1.7.1: route loading state and transition polish */
+.route-loading{min-height:100vh;display:flex;justify-content:center;padding-top:34vh}
+.route-spinner{width:34px;height:34px;border-radius:50%;border:3px solid color-mix(in srgb,var(--primary) 18%,transparent);border-top-color:var(--primary);animation:routeSpin .8s linear infinite}
+@keyframes routeSpin{to{transform:rotate(360deg)}}
+html.pv-busy{scroll-behavior:auto!important}
+@media(prefers-reduced-motion:reduce){.route-spinner{animation-duration:2s}}
