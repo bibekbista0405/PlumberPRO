@@ -31,6 +31,11 @@ export function useSEO({ title, description, path }) {
     setMeta('description', description);
     setMeta('og:title', fullTitle, 'property');
     setMeta('og:description', description, 'property');
+    setMeta('og:type', 'website', 'property');
+    if (path) setMeta('og:url', `${window.location.origin}${path}`, 'property');
+    setMeta('og:image', `${window.location.origin}/og-image.jpg`, 'property');
+    setMeta('twitter:card', 'summary_large_image');
+    setMeta('twitter:image', `${window.location.origin}/og-image.jpg`);
     setMeta('twitter:title', fullTitle);
     setMeta('twitter:description', description);
     if (path) setCanonical(path);

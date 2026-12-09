@@ -59,3 +59,21 @@
 .chat-locked{display:flex;align-items:center;gap:8px;padding:14px;border:1px dashed var(--border);border-radius:14px;color:var(--muted);font-size:.86rem}
 @media(max-width:560px){.msg{max-width:88%}.chat-hint{display:none}}
 @media(prefers-reduced-motion:reduce){.msg-bubble,.chat-skeleton i{animation:none}.chat-scroll{scroll-behavior:auto}}
+
+/* ---- voice notes ---- */
+.voice-bubble{display:flex;align-items:center;gap:10px;width:250px;max-width:100%;padding:2px 0}
+.voice-play{width:40px;height:40px;border-radius:50%;border:0;flex:none;display:grid;place-items:center;background:var(--primary,#0f6659);color:#fff;cursor:pointer}
+.voice-play:focus-visible,.voice-meta button:focus-visible,.voice-wave:focus-visible{outline:3px solid #f0b98a;outline-offset:2px}
+.voice-body{flex:1;min-width:0}
+.voice-wave{display:flex;align-items:center;gap:2px;height:28px;cursor:pointer}
+.voice-wave i{flex:1;border-radius:3px;background:color-mix(in srgb,currentColor 28%,transparent);transition:background .15s}
+.voice-wave i.on{background:currentColor}
+.voice-meta{display:flex;justify-content:space-between;align-items:center;font-size:12px;font-weight:700;opacity:.85}
+.voice-meta button{border:0;border-radius:8px;padding:2px 7px;font-weight:800;font-size:12px;background:color-mix(in srgb,currentColor 14%,transparent);color:inherit;cursor:pointer}
+.chat-recording{display:flex;align-items:center;gap:10px}
+.chat-rec-cancel{width:40px;height:40px;border-radius:50%;border:1.5px solid color-mix(in srgb,#d33 40%,transparent);background:transparent;color:#d33;font-size:22px;cursor:pointer;flex:none}
+.chat-rec-dot{width:11px;height:11px;border-radius:50%;background:#d33;animation:recBlink 1s infinite;flex:none}
+@keyframes recBlink{50%{opacity:.25}}
+.chat-rec-time{font-variant-numeric:tabular-nums;min-width:40px}
+.chat-rec-level{flex:1;display:flex;align-items:center;gap:3px;height:26px}
+.chat-rec-level i{flex:1;border-radius:3px;background:#d33;opacity:.75;transition:height .09s}

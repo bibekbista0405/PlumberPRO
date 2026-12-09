@@ -12,12 +12,14 @@ import { getUnreadMessageCount } from '../api/messageApi';
 import { useAutoRefresh } from '../hooks/useAutoRefresh';
 import NewAccountWelcome from '../components/NewAccountWelcome';
 import VerificationChecklist from '../components/VerificationChecklist';
+import { LocationBeacon, EmergencyOffers } from '../components/PlumberLiveShare';
 import BookingChat from '../components/BookingChat';
 import MessagesInbox from '../components/MessagesInbox';
 import DashboardTopbar from '../components/DashboardTopbar';
 import FeedbackPrompt from '../components/FeedbackPrompt';
 import DashboardWatermark from '../components/DashboardWatermark';
 import { PortalHero, StatTile, SectionTitle, EmptyCard, Pills, WorkCard } from '../components/PortalParts';
+import '../styles/Live.css';
 
 const tabs = [['overview', 'Overview', 'dashboard'], ['jobs', 'Jobs', 'briefcase'], ['messages', 'Messages', 'message'], ['profile', 'Profile', 'users']];
 
@@ -80,6 +82,8 @@ function PlumberDashboard() {
   return <div className="dashboard-app">
     <DashboardTopbar roleLabel="Plumber Workspace" tabs={tabs} activeTab={tab} onTabChange={key => { setTab(key); if (key === 'messages') { setChatId(null); loadUnread(); } }} unreadMessages={unreadMessages} />
     <div className={`dashboard-shell customer-dashboard plumber-dashboard ${tab === 'messages' ? 'dash-shell-full' : ''}`}>
+      <LocationBeacon bookings={bookings} />
+      <EmergencyOffers onAccepted={() => load()} />
       {tab === 'overview' && <NewAccountWelcome role="plumber" />}
       {tab === 'overview' && (
         <PortalHero

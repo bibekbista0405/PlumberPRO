@@ -1,0 +1,20 @@
+{
+  "_note": "Edit this file to add or remove service and city pages. Run `npm run build` afterwards: pages, titles, structured data and the sitemap are generated from it. SITE_URL comes from the environment (see APP_DOWNLOAD.md / SEO.md); the fallback below is an assumption and must be checked.",
+  "siteUrlFallback": "https://www.plumbpro.com.np",
+  "cities": [
+    { "slug": "kathmandu", "name": "Kathmandu", "lat": 27.7172, "lng": 85.3240, "areas": ["Thamel", "Baneshwor", "Balaju", "Koteshwor"] },
+    { "slug": "lalitpur", "name": "Lalitpur", "lat": 27.6588, "lng": 85.3247, "areas": ["Patan", "Jawalakhel", "Pulchowk", "Kupondol"] },
+    { "slug": "bhaktapur", "name": "Bhaktapur", "lat": 27.6710, "lng": 85.4298, "areas": ["Suryabinayak", "Thimi", "Kamalbinayak"] }
+  ],
+  "services": [
+    { "slug": "emergency-plumbing", "name": "Emergency Plumbing", "short": "Burst pipes, flooding and leaks that cannot wait.", "signs": ["Water that will not stop", "A burst or popped supply line", "An overflowing toilet or tank"], "tip": "Close the main water valve first, then request help. In PlumbPro, the Emergency button alerts the nearest available plumbers and the first to accept is assigned." },
+    { "slug": "leak-repair", "name": "Leak Repair", "short": "Find and fix dripping taps, wet walls and leaking joints.", "signs": ["A damp patch or stain on a wall or ceiling", "A water bill that keeps rising", "The sound of running water when everything is off"], "tip": "A small leak is cheaper to fix early. Take a photo or short video of the problem when you book so the plumber arrives prepared." },
+    { "slug": "pipe-repair", "name": "Pipe Repair", "short": "Repair or replace damaged, corroded or frozen pipes.", "signs": ["Rust-coloured water", "Low pressure at one tap only", "Visible cracks or corrosion on pipework"], "tip": "Say whether the pipe is hidden in a wall or exposed. It changes how long the job takes." },
+    { "slug": "drain-cleaning", "name": "Drain Cleaning", "short": "Clear blocked sinks, floor drains and bathroom outlets.", "signs": ["Water that drains slowly", "Gurgling sounds from the drain", "A bad smell coming from the outlet"], "tip": "Avoid pouring chemical cleaners before the visit. They can make the work harder." },
+    { "slug": "water-tank-installation", "name": "Water Tank Installation", "short": "Install, move or fix rooftop and underground water tanks.", "signs": ["A tank that overflows or never fills", "Dirty water from the tap", "A float valve that sticks"], "tip": "Tell the plumber the tank size and where it sits so they bring the right fittings." },
+    { "slug": "water-heater-boiler", "name": "Water Heater & Boiler", "short": "Install and repair geysers, solar heaters and boilers.", "signs": ["No hot water at all", "Water that turns lukewarm quickly", "Leaks or noises from the heater"], "tip": "Switch the heater off at the supply before the visit if you see water around it." },
+    { "slug": "bathroom-plumbing", "name": "Bathroom Plumbing", "short": "Toilets, showers, taps and bathroom fittings.", "signs": ["A toilet that keeps running", "Weak shower flow", "A loose or leaking tap"], "tip": "Note the brand of the fitting if you can. Matching parts speeds up the repair." },
+    { "slug": "kitchen-plumbing", "name": "Kitchen Plumbing", "short": "Sinks, taps, filters and kitchen drains.", "signs": ["Water pooling under the sink", "A tap that drips or will not turn off", "A kitchen drain that keeps clogging"], "tip": "Empty the cupboard under the sink before the plumber arrives so they can reach the pipes." },
+    { "slug": "general-plumbing", "name": "General Plumbing", "short": "Everyday plumbing jobs and small installations.", "signs": ["A job that does not fit a single category", "Several small faults in one visit", "Planned plumbing work for a new room"], "tip": "List every fault in the description. One visit can often cover several small jobs." }
+  ]
+}

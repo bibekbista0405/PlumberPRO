@@ -1298,7 +1298,9 @@ function AnalyticsTab({ data, range, onRangeChange }) {
         <StatCard label="Bookings completed" value={totals.bookings_completed || 0} />
         <StatCard label="New accounts" value={totals.registrations || 0} />
         <StatCard label="Reviews left" value={totals.reviews || 0} />
+        <StatCard label="App downloads" value={(data?.app_downloads?.total) || 0} />
       </div>
+      {data?.app_downloads?.total > 0 && <p className="section-note">App downloads by version: {Object.entries(data.app_downloads.by_version).map(([v, n]) => `v${v}: ${n}`).join(', ')}. By source: {Object.entries(data.app_downloads.by_source).map(([v, n]) => `${v}: ${n}`).join(', ')}. Link-preview bots are not counted.</p>}
 
       <div className="overview-grid">
         <Panel title="Conversion" text="What share of activity moves to the next stage of the funnel.">

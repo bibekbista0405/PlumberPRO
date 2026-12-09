@@ -40,13 +40,40 @@ export function tryOpenApp(path = '') {
   });
 }
 
+const vparts = (t) => { const m = String(t || '').match(/(\d+)\.(\d+)(?:\.(\d+))?/); return m ? [+m[1], +m[2], +m[3] || 0] : null; };
+const vcmp = (a, b) => { const x = vparts(a), y = vparts(b); if (!x || !y) return !x && !y ? 0 : !x ? -1 : 1; for (let i = 0; i < 3; i += 1) if (x[i] !== y[i]) return x[i] - y[i]; return 0; };
+
+// Optional safety net: if the backend cannot answer (GITHUB_REPO missing there), the browser may ask GitHub itself
+// when REACT_APP_GITHUB_REPO=owner/name is set at build time.
+async function fromGithubDirect() {
+  const repo = String(process.env.REACT_APP_GITHUB_REPO || '').trim();
+  if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) return null;
+  try {
+    const res = await fetch(`https://api.github.com/repos/${repo}/releases?per_page=10`, { headers: { Accept: 'application/vnd.github+json' } });
+    if (!res.ok) return null;
+    let best = null;
+    for (const rel of await res.json()) {
+      if (rel.draft) continue;
+      const apks = (rel.assets || []).filter((a) => /\.apk$/i.test(a.name || '') && a.browser_download_url);
+      if (!apks.length) continue;
+      const apk = apks.find((a) => /plumbpro/i.test(a.name)) || apks[0];
+      const v = vparts(rel.tag_name) || vparts(rel.name) || vparts(apk.name);
+      const d = { available: true, source: 'github-direct', version: v ? v.join('.') : null, size: apk.size, publishedAt: rel.published_at, notes: String(rel.body || '').slice(0, 1200), directUrl: apk.browser_download_url };
+      if (!best || vcmp(d.version, best.version) > 0) best = d;
+    }
+    return best;
+  } catch { return null; }
+}
+
 let memo = null;
 export async function fetchLatestApp() {
   if (memo) return memo;
-  try {
-    const res = await apiRequest('/app/latest');
-    const d = (res && res.data) || res || {};
-    memo = d.available ? d : { available: false };
-  } catch { return { available: false, error: true }; }
+  let d = null;
+  try { const res = await apiRequest('/app/latest'); d = (res && res.data) || res || {}; } catch { d = { available: false, error: true }; }
+  if (!d.available) {
+    if (d.reason) console.warn('[PlumbPro] app download unavailable:', d.reason, d.repo || ''); // eslint-disable-line no-console
+    const direct = await fromGithubDirect(); if (direct) d = direct;
+  }
+  memo = d.available ? d : { available: false, reason: d.reason };
   return memo;
 }

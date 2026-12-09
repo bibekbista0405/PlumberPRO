@@ -1,4 +1,5 @@
 import React, { useRef } from 'react';
+import { translate, useLang } from '../utils/i18n';
 import { Link } from 'react-router-dom';
 import '../styles/About.css';
 import { useSEO } from '../hooks/useSEO';
@@ -18,7 +19,8 @@ const PILLARS = [
 const STATEMENT = 'Professional service should feel predictable.';
 
 function Words({ text, base = 0, step = 0.07 }) {
-  return text.split(' ').map((w, i) => (
+  useLang(); // re-render when the language changes; each phrase is translated as a whole, not word by word
+  return translate(text).split(' ').map((w, i) => (
     <span className="ab-word" key={i}><span style={{ animationDelay: `${base + i * step}s` }}>{w}</span>{' '}</span>
   ));
 }
@@ -44,6 +46,7 @@ function TiltCard({ children, className }) {
 }
 
 function About() {
+  useLang();
   useSEO({
     title: 'About PlumbPro',
     description: 'PlumbPro is a location-aware plumbing service marketplace built in Nepal by two student developers, Anil Gupta and Bibek Bista.',
@@ -94,7 +97,7 @@ function About() {
 
     <section className="ab-approach" data-reveal>
       <span className="eyebrow">OUR APPROACH</span>
-      <h2 className="ab-statement" aria-label={STATEMENT}>{STATEMENT.split(' ').map((w, i) => <span key={i} style={{ '--i': i }}>{w} </span>)}</h2>
+      <h2 className="ab-statement" aria-label={translate(STATEMENT)}>{translate(STATEMENT).split(' ').map((w, i) => <span key={i} style={{ '--i': i }}>{w} </span>)}</h2>
       <div className="ab-approach-cols">
         <p>We focus on clear status updates, useful information, responsive interfaces and real data from the platform rather than decorative or fabricated activity.</p>
         <p>PlumbPro can evolve as the service grows, while keeping the core experience understandable for every role.</p>

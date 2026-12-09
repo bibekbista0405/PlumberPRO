@@ -11,7 +11,7 @@ function Services() {
   const { showServicePrices } = useSettings();
   const [services, setServices] = useState([]);
   const [loading, setLoading] = useState(true);
-  useEffect(() => { getServices().then(d => setServices(d.services)).catch(console.error).finally(() => setLoading(false)); }, []);
+  useEffect(() => { getServices().then(d => setServices(Array.isArray(d.services) ? d.services : [])).catch(console.error).finally(() => setLoading(false)); }, []);
   useSEO({
     title: 'Plumbing Services & Pricing',
     description: 'Browse real, database-driven plumbing services on PlumbPro — pipe repair, leak repair, drain cleaning, water tank installation and more.',

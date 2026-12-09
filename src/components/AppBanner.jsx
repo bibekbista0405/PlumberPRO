@@ -21,7 +21,7 @@ export default function AppBanner() {
   const close = () => { setShow(false); try { localStorage.setItem(KEY, String(Date.now())); } catch { /* ignore */ } };
   const open = async () => { setBusy(true); const r = await tryOpenApp(); setBusy(false); if (r === 'missing') setMissing(true); };
   return (
-    <aside className="appbar" role="dialog" aria-label="Get the PlumbPro app">
+    <div className="appbar" role="dialog" aria-label="Get the PlumbPro app">
       <img src="/plumbpro-mark.svg" alt="" className="appbar-logo" />
       <div className="appbar-copy">
         <strong>{missing ? 'App not installed yet' : 'PlumbPro works best in the app'}</strong>
@@ -34,6 +34,6 @@ export default function AppBanner() {
             <button type="button" className="appbar-btn" onClick={() => { close(); nav('/app'); }}>Get app</button></>}
         <button type="button" className="appbar-x" onClick={close} aria-label="Dismiss"><Icon name="close" size={15} /></button>
       </div>
-    </aside>
+    </div>
   );
 }

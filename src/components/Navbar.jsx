@@ -4,6 +4,7 @@ import '../styles/Navbar.css';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import NotificationBell from './NotificationBell';
+import LangToggle from './LangToggle';
 import Icon from './Icon';
 
 function Navbar() {
@@ -94,7 +95,7 @@ function Navbar() {
   return <header className={`navbar ${menuOpen ? 'navbar-menu-open' : ''}`}>
     <div className="navbar-container" ref={barRef} onMouseMove={onMove}>
       <i className="nav-glow" aria-hidden="true" />
-      <Link to="/" className="brand" onClick={close} aria-label="PlumbPro home">
+      <Link to="/" className="brand" onClick={close}>
         <span className="brand-mark-wrap"><img src="/plumbpro-mark.svg" alt="" className="brand-mark" /><i className="brand-drip" /></span>
         <span className="brand-word">Plumb<b>Pro</b><small>Service, made simpler.</small></span>
       </Link>
@@ -104,6 +105,7 @@ function Navbar() {
           <Link key={to} className={active(to)} to={to} onClick={close}><span className="nl-text"><span data-text={label}>{label}</span></span></Link>
         ))}
         <div className="nav-mobile-actions">
+          <LangToggle className="lang-toggle-mobile" />
           {user ? <>
             <Link to={dashboard} className="nav-outline" onClick={close}>Dashboard</Link>
             <button className="nav-primary" onClick={handleLogout}>Logout</button>
@@ -114,6 +116,7 @@ function Navbar() {
         </div>
       </nav>
       <div className="nav-actions">
+        <LangToggle />
         <button className="theme-toggle" onClick={toggleTheme} aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'} title={isDark ? 'Light mode' : 'Dark mode'}>
           <Icon name={isDark ? 'sun' : 'moon'} size={16} /><small>{isDark ? 'Light' : 'Dark'}</small>
         </button>

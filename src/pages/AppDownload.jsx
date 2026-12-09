@@ -35,7 +35,8 @@ export default function AppDownload() {
   const [qr, setQr] = useState(''); const [faq, setFaq] = useState(0); const [notes, setNotes] = useState(false);
   const dlRef = useRef(null);
   const android = isAndroid(); const ios = isIOS(); const desktop = !android && !ios;
-  const dl = downloadUrl(API_URL); const ok = info && info.available;
+  const ok = info && info.available; const viaApi = ok && info.source !== 'github-direct'; // the backend link counts downloads; the direct GitHub link is only the fallback
+  const dl = viaApi ? `${downloadUrl(API_URL)}?src=site` : (ok && info.directUrl ? info.directUrl : downloadUrl(API_URL));
 
   useEffect(() => { QRCode.toDataURL(`${window.location.origin}/app`, { margin: 1, width: 240, color: { dark: '#0a3f37', light: '#ffffff' } }).then(setQr).catch(() => {}); }, []);
   const open = async () => { setStage('opening'); const r = await tryOpenApp(); setStage(r === 'opened' ? 'idle' : 'missing'); };
@@ -66,7 +67,7 @@ export default function AppDownload() {
             <li className={stage === 'missing' ? 'now' : stage === 'downloading' ? 'done' : ''}><span>2</span>Download</li>
             <li className={stage === 'downloading' ? 'now' : ''}><span>3</span>Install</li>
           </ol>
-          {stage === 'missing' && <div className="appdl-note warn"><Icon name="shield" size={18} /><div><b>The app was not found on this phone.</b><span>Download the newest version below, it takes about a minute.</span></div></div>}
+          {stage === 'missing' && <div className="appdl-note warn"><Icon name="shield" size={18} /><div><b>The app was not found on this phone.</b><span>Already installed? Opening from the website needs app version 1.6.0 or newer. Install the latest below (it updates your copy), or open PlumbPro from your home screen.</span></div></div>}
           <div className="appdl-actions">
             <button type="button" className={`appdl-btn ${stage === 'missing' ? '' : 'primary'}`} onClick={open} disabled={stage === 'opening'}><Icon name="arrowUpRight" size={18} />{stage === 'opening' ? 'Opening the app…' : 'Open PlumbPro app'}</button>
             {ok
@@ -100,6 +101,15 @@ export default function AppDownload() {
       </section>
 
       {ok && info.notes && <section className="appdl-notes"><button type="button" onClick={() => setNotes((v) => !v)} aria-expanded={notes}>What is new in {info.version ? `v${info.version}` : 'this version'}<Icon name="chevronDown" size={18} style={{ transform: notes ? 'rotate(180deg)' : 'none' }} /></button>{notes && <pre>{info.notes}</pre>}</section>}
+
+      <section className="appdl-shots" aria-labelledby="appdl-shots-h">
+        <h2 id="appdl-shots-h">See the app</h2>
+        <p className="appdl-muted">Screens from the PlumbPro app, shown with sample data.</p>
+        <ul tabIndex={0} aria-label="App screenshots, scroll sideways">
+          {[['home', 'Home: search plumbers and request emergency help'], ['emergency', 'Emergency: alert the nearest plumbers'], ['tracking', 'Follow your plumber with a live ETA'], ['plumber-offer', 'Plumbers see and accept nearby emergency jobs']].map(([f, alt]) => (
+            <li key={f}><figure><img src={`/app-shots/${f}.jpg`} alt={alt} width="390" height="800" loading="lazy" decoding="async" /><figcaption>{alt}</figcaption></figure></li>))}
+        </ul>
+      </section>
 
       <section className="appdl-faq"><h2>Questions</h2>
         {FAQ.map(([q, a], i) => <div key={q} className={`appdl-q ${faq === i ? 'open' : ''}`}><button type="button" onClick={() => setFaq(faq === i ? -1 : i)} aria-expanded={faq === i}>{q}<Icon name="chevronDown" size={18} /></button>{faq === i && <p>{a}</p>}</div>)}

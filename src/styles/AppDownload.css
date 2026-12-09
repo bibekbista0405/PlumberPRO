@@ -67,3 +67,9 @@
 @media(max-width:720px){.appdl-hero{grid-template-columns:1fr;padding:26px 20px}.appdl-phone{width:160px;height:280px;margin-top:10px}.appdl-float.f1{left:-30px}.appdl-float.f2{right:-24px}.appdl-card{padding:18px}.appdl-flow li{font-size:12.5px}}
 @media(prefers-reduced-motion:no-preference){.appdl-btn.primary:not(:disabled){animation:appdlPulse 2.4s ease-in-out infinite}}
 @keyframes appdlPulse{50%{box-shadow:0 12px 34px color-mix(in srgb,var(--primary,#0f6659) 58%,transparent)}}
+
+.appdl-shots h2{margin:0 0 4px}.appdl-shots ul{list-style:none;margin:14px 0 0;padding:0 0 8px;display:flex;gap:14px;overflow-x:auto;scroll-snap-type:x mandatory}
+.appdl-shots li{flex:0 0 210px;scroll-snap-align:start}.appdl-shots figure{margin:0}
+.appdl-shots img{width:100%;height:auto;border-radius:22px;border:1px solid color-mix(in srgb,currentColor 14%,transparent);box-shadow:0 10px 28px rgba(0,0,0,.14);display:block}
+.appdl-shots figcaption{font-size:13px;opacity:.75;margin-top:8px;line-height:1.35}
+.appdl-shots ul:focus-visible{outline:3px solid var(--primary,#0f6659);outline-offset:2px}

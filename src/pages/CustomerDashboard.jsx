@@ -19,7 +19,10 @@ import DashboardTopbar from '../components/DashboardTopbar';
 import FeedbackPrompt from '../components/FeedbackPrompt';
 import DashboardWatermark from '../components/DashboardWatermark';
 import { PortalHero, StatTile, SectionTitle, EmptyCard, Pills, WorkCard } from '../components/PortalParts';
+import TrackingPanel from '../components/TrackingPanel';
+import EmergencyModal from '../components/EmergencyModal';
 import { useConfirm } from '../context/ConfirmContext';
+import '../styles/Live.css';
 
 const tabs = [['overview', 'Overview', 'dashboard'], ['bookings', 'My bookings', 'bookings'], ['messages', 'Messages', 'message']];
 const bookingFilters = [['all', 'All'], ['active', 'Active'], ['pending', 'Pending'], ['completed', 'Completed'], ['closed', 'Closed']];
@@ -31,6 +34,7 @@ function CustomerDashboard() {
   const { user } = useAuth();
   const confirm = useConfirm();
   const [tab, setTab] = useState('overview');
+  const [emergencyOpen, setEmergencyOpen] = useState(() => { try { return new URLSearchParams(window.location.search).get('emergency') === '1'; } catch { return false; } });
   const [bookingFilter, setBookingFilter] = useState('all');
   const [detailHistory, setDetailHistory] = useState([]);
   const [detailLoading, setDetailLoading] = useState(false);
@@ -93,6 +97,7 @@ function CustomerDashboard() {
               <aside className="pt-panel">
                 <SectionTitle title="Quick actions" />
                 <div className="pt-quick">
+                  <button type="button" onClick={() => setEmergencyOpen(true)}><span className="i"><Icon name="bolt" size={16} /></span><span>Emergency<small>Alert the nearest plumbers now</small></span></button>
                   <Link to="/book-plumber"><span className="i"><Icon name="plus" size={16} /></span><span>Book a plumber<small>Pick a service and a time</small></span></Link>
                   <button type="button" onClick={openMessages}><span className="i"><Icon name="message" size={16} /></span><span>Open messages<small>Chat with your plumber</small></span>{unreadMessages > 0 && <em>{unreadMessages}</em>}</button>
                   <button type="button" onClick={() => setTab('bookings')}><span className="i"><Icon name="bookings" size={16} /></span><span>All bookings<small>History, ratings and cancellations</small></span></button>
@@ -120,6 +125,7 @@ function CustomerDashboard() {
         )}
 
         {selected && <div className="modal-backdrop" onClick={() => setSelected(null)}><div className="modal-card modal-wide" onClick={e => e.stopPropagation()}><button className="modal-close" onClick={() => setSelected(null)}>×</button><h2>Booking #{selected.id}</h2><p><b>Service:</b> {selected.service_name}</p><p><b>Status:</b> {selected.status}</p><p><b>Date:</b> {formatBookingDate(selected.booking_date)} at {String(selected.booking_time).slice(0, 5)}</p><p><b>Address:</b> {selected.address}</p><p><b>Description:</b> {selected.description || 'No additional description.'}</p><p><b>Plumber:</b> {selected.plumber_name ? <Link to={`/plumbers/${selected.plumber_id}`}>{selected.plumber_name}</Link> : 'Awaiting assignment'}</p>
+          <TrackingPanel bookingId={selected.id} status={selected.status} />
           <section className="booking-timeline" aria-label="Booking status history"><h3>Booking timeline</h3>{detailLoading ? <p className="timeline-muted">Loading status history…</p> : detailHistory.length ? <ol>{detailHistory.map((entry, index) => <li key={`${entry.status}-${entry.created_at || index}`} className={index === detailHistory.length - 1 ? 'current' : ''}><span className="timeline-dot"/><div><strong>{String(entry.status || '').replaceAll('_', ' ')}</strong>{entry.note && <p>{entry.note}</p>}<small>{entry.created_at ? new Date(entry.created_at).toLocaleString() : 'Recorded status'}</small></div></li>)}</ol> : <p className="timeline-muted">Status history is not available for this booking yet.</p>}</section>
           <div className="booking-photo-row">
             {selected.photo_url && <div className="booking-photo-block"><span>Problem photo</span><img src={assetUrl(selected.photo_url)} alt="Reported problem" /></div>}
@@ -129,6 +135,7 @@ function CustomerDashboard() {
           {selected.plumber_id && <div className="booking-chat-wrap"><h3>Messages</h3><BookingChat bookingId={selected.id} plumberAssigned={Boolean(selected.plumber_id)} /><p className="chat-inbox-hint">Prefer a full inbox view? Head to the <button type="button" className="link-btn" onClick={() => { setSelected(null); openMessages() }}>Messages tab</button>.</p></div>}
           {selected.plumber_id && <button type="button" className="booking-report-btn" onClick={() => { setReporting(selected); setSelected(null) }}><Icon name="close" size={13} /> Report this plumber</button>}
         </div></div>}
+        {emergencyOpen && <EmergencyModal onClose={() => { setEmergencyOpen(false); load({ silent: true }); }} onCreated={() => load({ silent: true })} />}
         {reviewing && <div className="modal-backdrop" onClick={() => setReviewing(null)}><div className="modal-card" onClick={e => e.stopPropagation()}><button className="modal-close" onClick={() => setReviewing(null)}>×</button><span className="eyebrow">COMPLETED BOOKING</span><h2>Rate {reviewing.plumber_name}</h2><p className="booking-intro">Your rating helps customers understand the real service experience.</p><form onSubmit={submitReview} className="review-form"><label>Rating<select value={review.rating} onChange={e => setReview({ ...review, rating: e.target.value })}><option value="5">5 — Excellent</option><option value="4">4 — Good</option><option value="3">3 — Average</option><option value="2">2 — Needs improvement</option><option value="1">1 — Poor</option></select></label><label>Comment<textarea rows="4" value={review.comment} onChange={e => setReview({ ...review, comment: e.target.value })} placeholder="Share a short, honest review." /></label><button className="dashboard-action" disabled={reviewBusy}>{reviewBusy ? 'Submitting…' : 'Submit review'}</button></form></div></div>}
         {reporting && <ReportPlumberModal plumberId={reporting.plumber_id} bookingId={reporting.id} onClose={() => setReporting(null)} />}
       </div>

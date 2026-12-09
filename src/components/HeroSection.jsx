@@ -49,6 +49,7 @@ function HeroSection() {
           <p>Find verified plumbers, request a service, and follow your booking from one clear customer experience — no phone-tag, no guessing who's coming.</p>
           <div className="hero-buttons">
             <Link to="/book-plumber" className="btn-primary">Book a Plumber <Icon name="arrowUpRight" size={15} /></Link>
+            <Link to="/customer-dashboard?emergency=1" className="btn-secondary">Emergency? Alert nearby plumbers</Link>
             <a href="#find-plumber" className="btn-secondary">Explore nearby plumbers</a>
           </div>
         </div>

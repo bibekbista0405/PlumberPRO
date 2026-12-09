@@ -14,7 +14,7 @@ function PlumberCTA() {
           <span className="mk-orbit mk-orbit-1"><Icon name="wrench" size={20} /></span>
           <span className="mk-orbit mk-orbit-2"><Icon name="droplet" size={20} /></span>
           <span className="mk-orbit mk-orbit-3"><Icon name="bolt" size={20} /></span>
-          <div className="mk-plumber-core"><img src="/plumbpro-mark.svg" alt="" /></div>
+          <div className="mk-plumber-core"><img src="/plumbpro-mark.svg" alt="" width="40" height="40" /></div>
         </div>
         <div className="mk-plumber-copy">
           <span className="eyebrow">FOR PLUMBERS</span>
@@ -23,7 +23,7 @@ function PlumberCTA() {
           <ul>{PERKS.map(p => <li key={p}><Icon name="check" size={15} />{p}</li>)}</ul>
           <div className="mk-plumber-actions">
             <Link to="/login" className="mk-btn-light">Join as a plumber <Icon name="arrowUpRight" size={16} /></Link>
-            <Link to="/about" className="mk-btn-ghost">Learn more</Link>
+            <Link to="/about" className="mk-btn-ghost">Learn more about PlumbPro</Link>
           </div>
         </div>
       </div>

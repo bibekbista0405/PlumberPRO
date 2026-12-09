@@ -5,6 +5,9 @@ import { useAuth } from '../context/AuthContext';
 import { getBookingMessages, sendBookingMessage } from '../api/messageApi';
 import '../styles/BookingChat.css';
 import Avatar from './Avatar';
+import VoiceBubble from './VoiceBubble';
+import { startRecording, micSupported, fmtVoice, MIN_VOICE_MS } from '../utils/voice';
+import { uploadAudio, sendVoiceMessage } from '../api/voiceApi';
 
 const MAX_LEN = 1000;
 const GROUP_GAP_MS = 5 * 60 * 1000;
@@ -39,6 +42,7 @@ function ChatThread({ bookingId, plumberAssigned = true, compact = false, tall =
   const [messages, setMessages] = useState([]);
   const [text, setText] = useState('');
   const [error, setError] = useState('');
+  const [rec, setRec] = useState(null); const [recInfo, setRecInfo] = useState({ ms: 0, level: 0 }); const [voiceBusy, setVoiceBusy] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [unseenBelow, setUnseenBelow] = useState(0);
   const scrollRef = useRef(null);
@@ -114,6 +118,32 @@ function ChatThread({ bookingId, plumberAssigned = true, compact = false, tall =
     }
   };
 
+  // ---- voice notes ----
+  useEffect(() => {
+    if (!rec) return undefined;
+    const iv = setInterval(() => setRecInfo({ ms: rec.ms(), level: rec.level() }), 90);
+    return () => clearInterval(iv);
+  }, [rec]);
+  useEffect(() => () => { if (rec) rec.cancel(); }, [rec]);
+  const startVoice = async () => {
+    if (rec || voiceBusy) return; setError('');
+    try { const ctl = await startRecording(); ctl.onAutoStop = () => setRec(null); setRecInfo({ ms: 0, level: 0 }); setRec(ctl); }
+    catch (e) { setError(e.message || 'Could not start the recording.'); }
+  };
+  const cancelVoice = () => { if (rec) rec.cancel(); setRec(null); };
+  const sendVoice = async () => {
+    if (!rec) return; const ctl = rec; setRec(null);
+    const { blob, ms } = await ctl.stop();
+    if (!blob || ms < MIN_VOICE_MS) { setError('Too short. Tap the microphone, speak, then tap send.'); return; }
+    setVoiceBusy(true); setError('');
+    try {
+      const up = await uploadAudio(blob);
+      const data = await sendVoiceMessage(bookingId, up.url, ms);
+      setMessages((cur) => (cur.some((m) => m.id === data.message.id) ? cur : [...cur, data.message]));
+    } catch (e) { setError(e.message || 'The voice message could not be sent.'); }
+    finally { setVoiceBusy(false); }
+  };
+
   const send = (raw) => {
     const value = (raw ?? text).trim();
     if (!value || value.length > MAX_LEN) return;
@@ -180,7 +210,9 @@ function ChatThread({ bookingId, plumberAssigned = true, compact = false, tall =
             {r.last && r.m.sender_id !== user?.id && <Avatar className="msg-avatar" name={r.m.sender_name} src={r.m.sender_photo} size={28} />}
             {r.first && r.m.sender_id !== user?.id && <span className="msg-name">{r.m.sender_name}</span>}
             <div className="msg-bubble">
-              {r.m.attachment_url && (r.m.attachment_type === 'video'
+              {r.m.attachment_url && (r.m.attachment_type === 'audio'
+                ? <VoiceBubble src={assetUrl(r.m.attachment_url)} ms={r.m.attachment_ms || 0} />
+                : r.m.attachment_type === 'video'
                 ? <video src={assetUrl(r.m.attachment_url)} controls playsInline preload="metadata" style={{ maxWidth: '100%', width: 260, borderRadius: 12, display: 'block' }} />
                 : <a href={assetUrl(r.m.attachment_url)} target="_blank" rel="noreferrer"><img src={assetUrl(r.m.attachment_url)} alt="Attachment" loading="lazy" style={{ maxWidth: '100%', width: 260, borderRadius: 12, display: 'block' }} /></a>)}
               {r.m.message && <p>{r.m.message}</p>}
@@ -215,6 +247,15 @@ function ChatThread({ bookingId, plumberAssigned = true, compact = false, tall =
         </div>
       )}
 
+      {rec ? (
+        <div className="chat-composer chat-recording" role="status" aria-live="polite">
+          <button type="button" className="chat-rec-cancel" onClick={cancelVoice} aria-label="Cancel recording">×</button>
+          <span className="chat-rec-dot" aria-hidden="true" />
+          <b className="chat-rec-time">{fmtVoice(recInfo.ms)}</b>
+          <span className="chat-rec-level" aria-hidden="true">{Array.from({ length: 18 }).map((_, i) => <i key={i} style={{ height: `${Math.max(14, Math.min(100, 14 + recInfo.level * 100 * (0.5 + ((i * 7 + Math.floor(recInfo.ms / 90)) % 5) / 5)))}%` }} />)}</span>
+          <button type="button" className="chat-send" onClick={sendVoice} aria-label="Send voice message"><Icon name="send" size={17} /></button>
+        </div>
+      ) : (
       <form className="chat-composer" onSubmit={(e) => { e.preventDefault(); send(); }}>
         <textarea
           ref={inputRef}
@@ -227,8 +268,11 @@ function ChatThread({ bookingId, plumberAssigned = true, compact = false, tall =
           aria-label="Message"
         />
         {over && <small className="chat-count">{MAX_LEN - text.length}</small>}
-        <button type="submit" className="chat-send" disabled={!text.trim()} aria-label="Send message"><Icon name="send" size={17} /></button>
+        {text.trim() || !micSupported()
+          ? <button type="submit" className="chat-send" disabled={!text.trim()} aria-label="Send message"><Icon name="send" size={17} /></button>
+          : <button type="button" className="chat-send" onClick={startVoice} disabled={voiceBusy} aria-label="Record a voice message"><Icon name="mic" size={18} /></button>}
       </form>
+      )}
       <p className="chat-hint">Enter to send · Shift+Enter for a new line</p>
     </div>
   );
