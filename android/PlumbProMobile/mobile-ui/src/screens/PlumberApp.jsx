@@ -21,6 +21,7 @@ const profilePayload = (p, patch = {}) => ({
 });
 const UPCOMING = ['confirmed', 'on_the_way', 'arrived', 'in_progress'];
 
+import { EmergencyOffers } from './Live';
 export function PlumberHome() {
   const { user } = useAuth(); const nav = useNav(); const toast = useToast();
   const prof = useData('myprofile', api.myProfile);
@@ -56,6 +57,7 @@ export function PlumberHome() {
     <Screen tabbed onRefresh={refresh} right={<BellButton />}>
       <motion.div variants={stagger} initial="hidden" animate="show">
         <motion.div variants={rise}><PendingReviewCard /></motion.div>
+        {online && <motion.div variants={rise}><EmergencyOffers /></motion.div>}
         <motion.div variants={rise} style={{ padding: '4px 18px 0' }}>
           <div className="sub" style={{ fontWeight: 700 }}>{greeting()}</div>
           <h1 style={{ fontSize: 31, fontWeight: 800, letterSpacing: '-.045em', lineHeight: 1.05, marginTop: 2 }}>{`${(user.name || '').split(' ')[0]}’s workday`}</h1>

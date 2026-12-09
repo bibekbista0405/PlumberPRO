@@ -92,6 +92,7 @@ export function BookingFlow({ serviceId, plumber: preset, asap, pop, replace }) 
   const vidPreview = useMemo(() => (video ? URL.createObjectURL(video) : null), [video]);
   useEffect(() => () => { if (vidPreview) URL.revokeObjectURL(vidPreview); }, [vidPreview]);
   const [photo, setPhoto] = useState(null); const preview = useMemo(() => (photo ? URL.createObjectURL(photo) : null), [photo]);
+  const [coords, setCoords] = useState(null);
   const [busy, setBusy] = useState(false); const [locBusy, setLocBusy] = useState(false);
   const [done, setDone] = useState(null); const [err, setErr] = useState('');
   const fileRef = useRef(null);
@@ -109,7 +110,7 @@ export function BookingFlow({ serviceId, plumber: preset, asap, pop, replace }) 
 
   const useMyLocation = async () => {
     setLocBusy(true);
-    try { const fix = await getBestPosition({ goodAccuracy: 60 }); const place = await reverseGeocode(fix.lat, fix.lng); set('address')(place?.label || `${fix.lat.toFixed(5)}, ${fix.lng.toFixed(5)}`); haptic.success(); toast(`Location found (±${fix.accuracy} m). Add your house or landmark.`, 'success'); }
+    try { const fix = await getBestPosition({ goodAccuracy: 60 }); const place = await reverseGeocode(fix.lat, fix.lng); set('address')(place?.label || `${fix.lat.toFixed(5)}, ${fix.lng.toFixed(5)}`); setCoords({ lat: fix.lat, lng: fix.lng }); haptic.success(); toast(`Location found (±${fix.accuracy} m). Add your house or landmark.`, 'success'); }
     catch (e) { toast(e.message, 'error'); } finally { setLocBusy(false); }
   };
   const pick = async (file) => { if (!file) return; try { setPhoto(await prepareImage(file)); } catch (e) { toast(e.message, 'error'); } };
@@ -119,7 +120,7 @@ export function BookingFlow({ serviceId, plumber: preset, asap, pop, replace }) 
     pending.current = false;
     setBusy(true); setErr('');
     try {
-      const { booking } = await api.createBooking({ service_id: f.service, plumber_id: plumber?.id ?? null, address: f.address.trim(), booking_date: f.date, booking_time: f.time, description: f.desc.trim() });
+      const { booking } = await api.createBooking({ service_id: f.service, plumber_id: plumber?.id ?? null, address: f.address.trim(), booking_date: f.date, booking_time: f.time, description: f.desc.trim(), ...(coords && f.address.trim() ? { latitude: coords.lat, longitude: coords.lng } : {}) });
       const failed = {};
       const attach = async (kind, file) => {
         try {

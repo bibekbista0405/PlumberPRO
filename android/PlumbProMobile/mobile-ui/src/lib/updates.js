@@ -5,6 +5,7 @@ import { Capacitor, CapacitorHttp } from '@capacitor/core';
 import { App } from '@capacitor/app';
 import { CapacitorUpdater } from '@capgo/capacitor-updater';
 import { decide, shouldCheck } from './updateLogic';
+import { API_BASE } from './api';
 
 const OTA = typeof __OTA_URL__ !== 'undefined' ? __OTA_URL__ : '';
 const RUNNING = { version: typeof __BUNDLE_VERSION__ !== 'undefined' ? __BUNDLE_VERSION__ : 'dev', builtIso: typeof __BUILD_ISO__ !== 'undefined' ? __BUILD_ISO__ : '', nativeCode: typeof __NATIVE_CODE__ !== 'undefined' ? __NATIVE_CODE__ : 0 };
@@ -77,8 +78,24 @@ export async function applyNow() {
   try { await CapacitorUpdater.set({ id }); } catch { set({ state: 'error', message: 'Couldn’t install the update. It will retry on next launch.' }); }
 }
 
+// Independent of OTA: asks the backend for the newest published APK (GitHub Release) and, when it is newer than the
+// installed versionName, shows the "PlumbPro x.y.z is available" card whose button downloads that file.
+const vparts = (t) => { const m = String(t || '').match(/(\d+)\.(\d+)(?:\.(\d+))?/); return m ? [+m[1], +m[2], +m[3] || 0] : null; };
+export const isNewerVersion = (latest, installed) => { const a = vparts(latest), b = vparts(installed); if (!a || !b) return false; for (let i = 0; i < 3; i += 1) if (a[i] !== b[i]) return a[i] > b[i]; return false; };
+export async function checkApkRelease() {
+  if (!native || !API_BASE) return;
+  try {
+    const res = await CapacitorHttp.get({ url: `${API_BASE}/app/latest`, headers: { Accept: 'application/json' }, connectTimeout: 8000, readTimeout: 8000 });
+    const d = res && res.data && res.data.data;
+    if (!d || !d.available || !d.version) return;
+    const installed = (await App.getInfo()).version;
+    if (isNewerVersion(d.version, installed)) set({ apk: { versionName: d.version, url: `${API_BASE}/app/download` } });
+  } catch { /* offline: try again next time */ }
+}
+
 export function startUpdates() {
-  if (!otaEnabled()) return;
+  setTimeout(checkApkRelease, 9000);
+  if (!otaEnabled()) { App.addListener('appStateChange', ({ isActive }) => { if (isActive) checkApkRelease(); }).catch?.(() => {}); return; }
   setTimeout(() => checkForUpdate(), 6000);
-  App.addListener('appStateChange', ({ isActive }) => { if (isActive) checkForUpdate(); }).catch?.(() => {});
+  App.addListener('appStateChange', ({ isActive }) => { if (isActive) { checkForUpdate(); checkApkRelease(); } }).catch?.(() => {});
 }

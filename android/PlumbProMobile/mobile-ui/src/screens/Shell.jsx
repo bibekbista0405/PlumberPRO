@@ -15,6 +15,8 @@ import { Inbox, Chat, Notifications, BookingDetail, ProfileTab } from './Common'
 const lazyNamed = (loader, name) => lazy(() => loader().then((m) => ({ default: m[name] })));
 const PlumberDetail = lazyNamed(() => import('./Detail'), 'PlumberDetail');
 const BookingFlow = lazyNamed(() => import('./Detail'), 'BookingFlow');
+const EmergencyFlow = lazyNamed(() => import('./Live'), 'EmergencyFlow');
+const ShareBeacon = lazyNamed(() => import('./Live'), 'ShareBeacon');
 const PlumberHome = lazyNamed(() => import('./PlumberApp'), 'PlumberHome');
 const PlumberJobs = lazyNamed(() => import('./PlumberApp'), 'PlumberJobs');
 const EditProfile = lazyNamed(() => import('./PlumberApp'), 'EditProfile');
@@ -33,14 +35,14 @@ const TABS = {
 const GuestBookings = () => <LockedPanel kind="bookings" />;
 const GuestInbox = () => <LockedPanel kind="chat" />;
 const GUEST_TABS = TABS.customer.map((t) => (t[0] === 'bookings' ? [...t.slice(0, 3), GuestBookings] : t[0] === 'inbox' ? [...t.slice(0, 3), GuestInbox] : t[0] === 'profile' ? [...t.slice(0, 3), GuestProfile] : t));
-const SCREENS = { Auth, PlumberDetail, BookingFlow, BookingDetail, Chat, Notifications, EditProfile };
+const SCREENS = { Auth, PlumberDetail, BookingFlow, EmergencyFlow, BookingDetail, Chat, Notifications, EditProfile };
 
 function AdminNotice() {
   const { logout, user } = useAuth();
   return <Screen><div className="empty" style={{ paddingTop: 80 }}><EmptyArt icon="shield" /><h3>Admin tools live on the web</h3><p>Hi {user.name}. Managing users, plumbers and bookings is available in the PlumbPro web dashboard. This app is for customers and plumbers.</p><Button onClick={logout}>Sign out</Button></div></Screen>;
 }
 
-const PUBLIC = new Set(['Auth', 'PlumberDetail', 'BookingFlow']);
+const PUBLIC = new Set(['Auth', 'PlumberDetail', 'BookingFlow', 'EmergencyFlow']);
 function StackLayer({ item, index, top, count, onPop }) {
   const { user } = useAuth();
   const Comp = SCREENS[item.name];
@@ -203,6 +205,7 @@ export default function Shell({ openAuth }) {
     </div>
     {user && <ReviewPrompt user={user} />}
     {user && <AlertsWatcher user={user} />}
+    {user?.role === 'plumber' && <Suspense fallback={null}><ShareBeacon /></Suspense>}
     <UpdateBanner />
     </GateProvider>
   );

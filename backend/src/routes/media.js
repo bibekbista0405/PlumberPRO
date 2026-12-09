@@ -36,6 +36,16 @@ router.post('/image', authenticate, limiter, photoUpload.single('photo'), async 
   } catch (err) { next(err); }
 });
 
+router.post('/audio/init', authenticate, limiter, async (req, res, next) => {
+  try { res.status(201).json(await media.initVideo(req.user.id, req.body?.size, 'audio')); } catch (err) { next(err); }
+});
+router.put('/audio/:token/:index', authenticate, express.raw({ type: '*/*', limit: '4mb' }), async (req, res, next) => {
+  try { res.json(await media.putChunk(req.user.id, req.params.token, Number(req.params.index), req.body)); } catch (err) { next(err); }
+});
+router.post('/audio/:token/complete', authenticate, async (req, res, next) => {
+  try { res.json(await media.completeVideo(req.user.id, req.params.token)); } catch (err) { next(err); }
+});
+
 router.post('/video/init', authenticate, limiter, async (req, res, next) => {
   try { res.status(201).json(await media.initVideo(req.user.id, req.body?.size)); } catch (err) { next(err); }
 });

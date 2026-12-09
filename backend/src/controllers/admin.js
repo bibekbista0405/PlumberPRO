@@ -84,8 +84,13 @@ async function analytics(req, res, next) {
        GROUP BY DATE(created_at), event_name ORDER BY day ASC`,
       [days]
     );
+    const [[dl]] = await pool.query("SELECT COUNT(*) AS total FROM analytics_events WHERE event_name = 'app_download' AND created_at >= (NOW() - (? * INTERVAL '1 day'))", [days]);
+    const [dlRows] = await pool.query("SELECT metadata FROM analytics_events WHERE event_name = 'app_download' AND created_at >= (NOW() - (? * INTERVAL '1 day')) ORDER BY created_at DESC LIMIT 5000", [days]);
+    const byVersion = {}; const bySource = {};
+    for (const r of dlRows) { let m = r.metadata; try { if (typeof m === 'string') m = JSON.parse(m); } catch { m = null; } const v = (m && m.version) || 'unknown'; const sv = (m && m.src) || 'direct'; byVersion[v] = (byVersion[v] || 0) + 1; bySource[sv] = (bySource[sv] || 0) + 1; }
     const body = {
       range_days: days,
+      app_downloads: { total: dl.total, by_version: byVersion, by_source: bySource },
       totals: {
         searches: searches.total,
         bookings_created: bookingsCreated.total,

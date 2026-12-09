@@ -83,6 +83,11 @@ async function createBooking(req, res, next) {
     );
     await logHistory(connection, result.insertId, initialStatus, req.user.id, normalizedPlumberId ? 'Booking requested with a chosen plumber.' : 'Booking requested; awaiting assignment.');
     await connection.commit();
+    // Optional customer coordinates (used for the plumber's ETA); never blocks the booking.
+    try {
+      const { parseCoord, hasFix } = require('../utils/geo'); const la = parseCoord(req.body.latitude, 'lat'); const ln = parseCoord(req.body.longitude, 'lng');
+      if (hasFix(la, ln)) { await require('../utils/featureSchema').ensureLiveTracking(); await pool.query('UPDATE bookings SET latitude = ?, longitude = ? WHERE id = ?', [la, ln, result.insertId]); }
+    } catch { /* coordinates are optional */ }
     trackEvent('booking_created', req.user.id, { booking_id: result.insertId, has_chosen_plumber: Boolean(normalizedPlumberId), service_id: normalizedServiceId });
     if (normalizedPlumberId) {
       await createNotification(normalizedPlumberId, 'New booking request', `A customer requested a booking for ${booking_date} at ${booking_time}. Review it from your dashboard.`);
@@ -161,6 +166,7 @@ async function cancelBooking(req, res, next) {
       await createNotification(rows[0].plumber_id, 'Booking cancelled', `The customer cancelled booking #${req.params.id}.`);
       await sendPush(pool, rows[0].plumber_id, { title: 'Booking cancelled', body: `Booking #${req.params.id} was cancelled by the customer.`, url: '/plumber-dashboard' });
     }
+    require('./live').purgeLive(req.params.id);
     res.json({ message: 'Booking cancelled.' });
   } catch (err) {
     if (transactionStarted) { try { await connection.rollback(); } catch {} }
@@ -292,6 +298,7 @@ async function plumberUpdateBooking(req, res, next) {
     await logHistory(connection, req.params.id, status, req.user.id);
     await connection.commit(); transactionStarted = false;
 
+    if (['completed', 'cancelled', 'rejected'].includes(status)) require('./live').purgeLive(req.params.id);
     if (status === 'completed') trackEvent('booking_completed', req.user.id, { booking_id: Number(req.params.id) });
     const statusMessages = {
       confirmed: 'Your plumber accepted the booking.',

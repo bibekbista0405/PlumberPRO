@@ -118,3 +118,13 @@ export async function askLocationPermission() {
     return await new Promise((res) => { const t = setTimeout(() => res('denied'), 8000); navigator.geolocation.getCurrentPosition(() => { clearTimeout(t); res('granted'); }, () => { clearTimeout(t); res('denied'); }, { timeout: 7000 }); });
   } catch { return 'unavailable'; }
 }
+
+// Foreground position stream for live tracking. Returns a stop() function; onError gets a LocationError.
+export function watchPositionStream(onFix, onError) {
+  let stopped = false; let id = null;
+  const fix = (p) => { if (!stopped && p?.coords) onFix({ lat: p.coords.latitude, lng: p.coords.longitude, accuracy: Math.round(p.coords.accuracy || 0), speed: p.coords.speed, heading: p.coords.heading }); };
+  const fail = (e) => { if (!stopped) onError?.(new LocationError(e?.code || 0, locMsg(e))); };
+  Geolocation.watchPosition({ enableHighAccuracy: true, timeout: 20000, maximumAge: 5000 }, (p, err) => { if (err) fail(err); else fix(p); })
+    .then((wid) => { id = wid; if (stopped) Geolocation.clearWatch({ id: wid }).catch(() => {}); }).catch(fail);
+  return () => { stopped = true; if (id !== null) Geolocation.clearWatch({ id }).catch(() => {}); };
+}

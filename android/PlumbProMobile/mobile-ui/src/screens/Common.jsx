@@ -13,11 +13,13 @@ import { ReviewFlow } from './Reviews';
 import { enqueue, isOfflineError, queuedFor } from '../lib/outbox';
 import { MediaSheet, MediaView, UploadPill, videoProblem } from '../ui/media';
 import { haptic } from '../lib/native';
+import { startRecording, micSupported, fmtVoice, MIN_VOICE_MS } from '../lib/voice';
 import { usePerf, setPerfMode } from '../lib/perf';
 import { useLang, setLang, LANGS } from '../lib/i18n';
 import { checkForUpdate, getUpdateStatus, onUpdateStatus, otaEnabled, runningVersion } from '../lib/updates';
 import { soundEnabled, setSoundEnabled, playChime } from '../lib/alerts';
 import { pushStatus, enablePush, pushAvailable } from '../lib/push';
+import { TrackingCard } from './Live';
 import { STATUS, TRACK, fmtDate, fmtTime, timeAgo, isActive } from '../lib/format';
 
 /* ---------- Inbox ---------- */
@@ -53,6 +55,7 @@ export function Chat({ bookingId, name, photo, service, pop }) {
   const { user } = useAuth(); const nav = useNav(); const toast = useToast();
   const { data, loading, setData, reload } = useData(`chat:${bookingId}`, () => api.messages(bookingId), { interval: 6000 });
   const [attachOpen, setAttachOpen] = useState(false); const [upload, setUpload] = useState(null);
+  const [rec, setRec] = useState(null); const [recInfo, setRecInfo] = useState({ ms: 0, level: 0 });
   const [text, setText] = useState(''); const [sending, setSending] = useState(false);
   const scrollRef = useRef(null); const stick = useRef(true); const taRef = useRef(null);
   const [queued, setQueued] = useState([]);
@@ -102,6 +105,33 @@ export function Chat({ bookingId, name, photo, service, pop }) {
     finally { setUpload(null); }
   };
 
+  // ---- voice notes ----
+  useEffect(() => {
+    if (!rec) return undefined;
+    const iv = setInterval(() => setRecInfo({ ms: rec.ms(), level: rec.level() }), 90);
+    return () => clearInterval(iv);
+  }, [rec]);
+  useEffect(() => () => { if (rec) rec.cancel(); }, [rec]);
+  const startVoice = async () => {
+    if (upload || rec) return;
+    try { haptic.tap(); const ctl = await startRecording(); ctl.onAutoStop = () => { setRec(null); }; setRecInfo({ ms: 0, level: 0 }); setRec(ctl); }
+    catch (e) { toast(e.message || 'Could not start the recording.', 'error'); }
+  };
+  const cancelVoice = () => { if (rec) rec.cancel(); setRec(null); haptic.tap(); };
+  const sendVoice = async () => {
+    if (!rec) return; const ctl = rec; setRec(null);
+    const { blob, ms } = await ctl.stop();
+    if (!blob || ms < MIN_VOICE_MS) { toast('Too short. Tap the microphone and speak, then tap send.', 'error'); return; }
+    try {
+      setUpload({ kind: 'audio', progress: null });
+      const up = await api.uploadAudio(blob); stick.current = true;
+      await api.sendMessage(bookingId, '', up.url, ms); await reload(); haptic.success();
+    } catch (e) {
+      if (isOfflineError(e)) { await enqueue({ type: 'chatAudio', bookingId, file: blob, ms }, user.id); toast('You’re offline. Your voice message will send when you’re back.'); }
+      else toast(e.message || 'Couldn’t send the voice message. Please try again.', 'error');
+    } finally { setUpload(null); }
+  };
+
   const rows = useMemo(() => {
     const out = []; let day = '';
     msgs.forEach((m, i) => {
@@ -118,11 +148,27 @@ export function Chat({ bookingId, name, photo, service, pop }) {
       headerLeft={<button onClick={() => nav.push('BookingDetail', { id: bookingId })} style={{ display: 'flex', alignItems: 'center', gap: 10, flex: 1, minWidth: 0, textAlign: 'left' }}><Avatar name={name} src={photo} size={38} /><span style={{ minWidth: 0 }}><b style={{ display: 'block', letterSpacing: '-.02em', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{name}</b><span className="sub" style={{ fontSize: 12, display: 'block', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{service}</span></span></button>}
       bottom={
         <div className="bottom-bar" style={{ alignItems: 'flex-end', flexWrap: 'wrap' }}>
-          {upload && <div style={{ flexBasis: '100%', padding: '0 6px 2px' }}><UploadPill label={upload.kind === 'video' ? 'Sending video' : 'Sending photo'} progress={upload.progress} /></div>}
-          <motion.button whileTap={{ scale: .88 }} onClick={() => setAttachOpen(true)} disabled={!!upload} aria-label="Attach photo or video" style={{ width: 48, height: 48, borderRadius: 24, background: 'var(--surface)', border: '1.5px solid var(--line)', color: 'var(--primary)', display: 'grid', placeItems: 'center', flex: 'none', opacity: upload ? .5 : 1 }}><Icon name="plus" size={22} /></motion.button>
-          <textarea ref={taRef} rows={1} value={text} maxLength={1000} placeholder="Message…" onChange={(e) => { setText(e.target.value); grow(e.target); }}
+          {upload && <div style={{ flexBasis: '100%', padding: '0 6px 2px' }}><UploadPill label={upload.kind === 'video' ? 'Sending video' : upload.kind === 'audio' ? 'Sending voice message' : 'Sending photo'} progress={upload.progress} /></div>}
+          {rec ? (
+            <>
+              <motion.button whileTap={{ scale: .88 }} onClick={cancelVoice} aria-label="Cancel recording" style={{ width: 48, height: 48, borderRadius: 24, background: 'var(--surface)', border: '1.5px solid var(--line)', color: 'var(--red)', display: 'grid', placeItems: 'center', flex: 'none' }}><Icon name="trash" size={21} /></motion.button>
+              <div style={{ flex: 1, display: 'flex', alignItems: 'center', gap: 10, height: 48, padding: '0 14px', borderRadius: 24, background: 'color-mix(in srgb,var(--red) 10%,var(--surface))', border: '1.5px solid color-mix(in srgb,var(--red) 35%,transparent)' }} role="status" aria-live="polite">
+                <motion.i animate={{ opacity: [1, .25, 1] }} transition={{ duration: 1, repeat: Infinity }} style={{ width: 11, height: 11, borderRadius: 6, background: 'var(--red)', flex: 'none' }} />
+                <b style={{ fontVariantNumeric: 'tabular-nums', minWidth: 38 }}>{fmtVoice(recInfo.ms)}</b>
+                <div style={{ flex: 1, display: 'flex', alignItems: 'center', gap: 3, height: 26 }} aria-hidden="true">{Array.from({ length: 16 }).map((_, i) => <i key={i} style={{ flex: 1, borderRadius: 3, background: 'var(--red)', opacity: .75, height: `${Math.max(14, Math.min(100, 14 + recInfo.level * 100 * (0.5 + ((i * 7 + Math.floor(recInfo.ms / 90)) % 5) / 5)))}%`, transition: 'height .09s' }} />)}</div>
+              </div>
+              <motion.button whileTap={{ scale: .88 }} onClick={sendVoice} aria-label="Send voice message" style={{ width: 48, height: 48, borderRadius: 24, background: 'linear-gradient(135deg,var(--primary),var(--primary2))', color: '#fff', display: 'grid', placeItems: 'center', flex: 'none' }}><Icon name="send" size={21} /></motion.button>
+            </>
+          ) : (
+            <>
+              <motion.button whileTap={{ scale: .88 }} onClick={() => setAttachOpen(true)} disabled={!!upload} aria-label="Attach photo or video" style={{ width: 48, height: 48, borderRadius: 24, background: 'var(--surface)', border: '1.5px solid var(--line)', color: 'var(--primary)', display: 'grid', placeItems: 'center', flex: 'none', opacity: upload ? .5 : 1 }}><Icon name="plus" size={22} /></motion.button>
+                        <textarea ref={taRef} rows={1} value={text} maxLength={1000} placeholder="Message…" onChange={(e) => { setText(e.target.value); grow(e.target); }}
             style={{ flex: 1, resize: 'none', border: '1.5px solid var(--line)', background: 'var(--surface)', borderRadius: 22, padding: '12px 16px', outline: 0, fontSize: 16, maxHeight: 120, lineHeight: 1.3 }} />
-          <motion.button whileTap={{ scale: .88 }} onClick={send} disabled={!text.trim()} animate={{ scale: text.trim() ? 1 : .9, opacity: text.trim() ? 1 : .45 }} style={{ width: 48, height: 48, borderRadius: 24, background: 'linear-gradient(135deg,var(--primary),var(--primary2))', color: '#fff', display: 'grid', placeItems: 'center', flex: 'none' }}><Icon name="send" size={21} /></motion.button>
+              {text.trim() || !micSupported()
+                ? <motion.button whileTap={{ scale: .88 }} onClick={send} disabled={!text.trim()} animate={{ scale: text.trim() ? 1 : .9, opacity: text.trim() ? 1 : .45 }} style={{ width: 48, height: 48, borderRadius: 24, background: 'linear-gradient(135deg,var(--primary),var(--primary2))', color: '#fff', display: 'grid', placeItems: 'center', flex: 'none' }}><Icon name="send" size={21} /></motion.button>
+                : <motion.button whileTap={{ scale: .88 }} onClick={startVoice} disabled={!!upload} aria-label="Record a voice message" style={{ width: 48, height: 48, borderRadius: 24, background: 'linear-gradient(135deg,var(--primary),var(--primary2))', color: '#fff', display: 'grid', placeItems: 'center', flex: 'none', opacity: upload ? .5 : 1 }}><Icon name="mic" size={22} /></motion.button>}
+            </>
+          )}
         </div>}>
       <MediaSheet open={attachOpen} onClose={() => setAttachOpen(false)} onPick={sendMedia} />
       <div style={{ padding: '8px 14px 130px', display: 'flex', flexDirection: 'column' }}>
@@ -133,8 +179,8 @@ export function Chat({ bookingId, name, photo, service, pop }) {
             <motion.div key={m.id} layout="position" initial={{ opacity: 0, y: 14, scale: .96 }} animate={{ opacity: m.pending ? .6 : 1, y: 0, scale: 1 }} transition={softSpring}
               style={{ alignSelf: m.mine ? 'flex-end' : 'flex-start', maxWidth: m.mine ? '80%' : 'calc(80% + 34px)', marginTop: m.first ? 8 : 2, position: 'relative', paddingLeft: m.mine ? 0 : 34 }}>
               {!m.mine && m.last && <Avatar name={m.sender_name || name} src={m.sender_photo || photo} size={26} style={{ position: 'absolute', left: 0, bottom: 22 }} />}
-              <div style={{ padding: '10px 14px', borderRadius: 20, borderBottomRightRadius: m.mine && m.last ? 6 : 20, borderBottomLeftRadius: !m.mine && m.last ? 6 : 20, background: m.mine ? 'linear-gradient(135deg,var(--primary),var(--primary2))' : 'var(--surface)', color: m.mine ? '#fff' : 'var(--text)', boxShadow: m.mine ? 'none' : 'var(--shadow-s)', border: m.mine ? 0 : '1px solid var(--line)', whiteSpace: 'pre-wrap', wordBreak: 'break-word', userSelect: 'text', ...(m.attachment_url ? { padding: 4, ...(m.message ? {} : { background: 'transparent', border: 0, boxShadow: 'none' }) } : {}) }}>
-                {m.attachment_url && <MediaView url={m.attachment_url} type={m.attachment_type} />}
+              <div style={{ padding: '10px 14px', borderRadius: 20, borderBottomRightRadius: m.mine && m.last ? 6 : 20, borderBottomLeftRadius: !m.mine && m.last ? 6 : 20, background: m.mine ? 'linear-gradient(135deg,var(--primary),var(--primary2))' : 'var(--surface)', color: m.mine ? '#fff' : 'var(--text)', boxShadow: m.mine ? 'none' : 'var(--shadow-s)', border: m.mine ? 0 : '1px solid var(--line)', whiteSpace: 'pre-wrap', wordBreak: 'break-word', userSelect: 'text', ...(m.attachment_url ? { padding: m.attachment_type === 'audio' ? '8px 12px' : 4, ...(m.message || m.attachment_type === 'audio' ? {} : { background: 'transparent', border: 0, boxShadow: 'none' }) } : {}) }}>
+                {m.attachment_url && <MediaView url={m.attachment_url} type={m.attachment_type} ms={m.attachment_ms} mine={m.mine} />}
                 {m.message && <div style={m.attachment_url ? { padding: '8px 10px 4px' } : undefined}>{m.message}</div>}
               </div>
               {m.last && <div className="sub" style={{ fontSize: 11, margin: '3px 6px 0', textAlign: m.mine ? 'right' : 'left' }}>{new Date(m.created_at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}</div>}
@@ -238,6 +284,9 @@ export function BookingDetail({ id, pop }) {
           </div>
           {!dead ? <Tracker step={s.step} /> : <div style={{ marginTop: 14, padding: 12, borderRadius: 14, background: 'color-mix(in srgb,var(--red) 10%,transparent)', color: 'var(--red)', fontWeight: 700 }}>This booking was {s.label.toLowerCase()}.</div>}
         </motion.div>
+
+        {!isPlumber && <TrackingCard bookingId={b.id} status={b.status} />}
+        {isPlumber && b.status === 'on_the_way' && <div className="card sub" style={{ padding: 12, marginBottom: 14, fontSize: 13 }}>Your live location is shared with the customer while you are on the way. Keep the app open.</div>}
 
         {(other.name || !isPlumber) && <div className="card" style={{ padding: 14, display: 'flex', gap: 12, alignItems: 'center', marginBottom: 14 }}>
           {other.name ? <>

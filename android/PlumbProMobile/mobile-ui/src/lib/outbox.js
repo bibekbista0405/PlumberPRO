@@ -26,6 +26,7 @@ export const pendingCount = async (who) => (await all()).filter((i) => !who || i
 const handlers = {
   message: (i) => api.sendMessage(i.bookingId, i.message),
   chatMedia: async (i) => { const up = i.kind === 'video' ? await api.uploadVideo(i.file) : await api.uploadChatImage(i.file); return api.sendMessage(i.bookingId, i.message || '', up.url); },
+  chatAudio: async (i) => { const up = await api.uploadAudio(i.file); return api.sendMessage(i.bookingId, '', up.url, i.ms); },
   bookingMedia: async (i) => { const up = i.kind === 'video' ? await api.uploadVideo(i.file) : await api.uploadChatImage(i.file); return api.addBookingMedia(i.bookingId, up.url); },
   review: (i) => (i.role === 'plumber' ? api.createCustomerReview(i.body) : api.createReview(i.body)),
   feedback: (i) => api.submitFeedback(i.body),

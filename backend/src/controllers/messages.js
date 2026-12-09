@@ -51,16 +51,17 @@ async function sendMessage(req, res, next) {
       attachmentType = await ownsMedia(attachmentUrl, req.user.id);
       if (!attachmentType) return res.status(400).json({ message: 'That attachment is not available. Please upload it again.' });
     }
+    const ms = attachmentType === 'audio' ? Math.max(0, Math.min(Math.round(Number(req.body.attachment_ms) || 0), 5 * 60 * 1000)) : null;
     if (!text && !attachmentUrl) return res.status(400).json({ message: 'Message cannot be empty.' });
     if (text.length > 1000) return res.status(400).json({ message: 'Message is too long (max 1000 characters).' });
 
     const [result] = await pool.query(
-      'INSERT INTO booking_messages (booking_id, sender_id, message, attachment_url, attachment_type) VALUES (?, ?, ?, ?, ?)',
-      [booking.id, req.user.id, text, attachmentUrl, attachmentType]
+      'INSERT INTO booking_messages (booking_id, sender_id, message, attachment_url, attachment_type, attachment_ms) VALUES (?, ?, ?, ?, ?, ?)',
+      [booking.id, req.user.id, text, attachmentUrl, attachmentType, ms]
     );
 
     const recipientId = req.user.id === booking.customer_id ? booking.plumber_id : booking.customer_id;
-    const preview = text ? (text.length > 80 ? `${text.slice(0, 80)}…` : text) : (attachmentType === 'video' ? '🎥 Sent a video' : '📷 Sent a photo');
+    const preview = text ? (text.length > 80 ? `${text.slice(0, 80)}…` : text) : (attachmentType === 'video' ? '🎥 Sent a video' : attachmentType === 'audio' ? '🎤 Sent a voice message' : '📷 Sent a photo');
     await createNotification(recipientId, 'New message', preview);
     await sendPush(pool, recipientId, { title: 'New message on your booking', body: preview, url: '/' });
 
@@ -87,7 +88,7 @@ async function listConversations(req, res, next) {
          CASE WHEN b.customer_id = ? THEN b.plumber_id ELSE b.customer_id END AS other_user_id,
          CASE WHEN b.customer_id = ? THEN pu.name ELSE cu.name END AS other_user_name,
          CASE WHEN b.customer_id = ? THEN COALESCE(ppp.photo_url, pu.photo_url) ELSE cu.photo_url END AS other_user_photo,
-         CASE WHEN lm.message = '' AND lm.attachment_type = 'video' THEN '🎥 Video' WHEN lm.message = '' AND lm.attachment_type = 'image' THEN '📷 Photo' ELSE lm.message END AS last_message,
+         CASE WHEN lm.message = '' AND lm.attachment_type = 'video' THEN '🎥 Video' WHEN lm.message = '' AND lm.attachment_type = 'audio' THEN '🎤 Voice message' WHEN lm.message = '' AND lm.attachment_type = 'image' THEN '📷 Photo' ELSE lm.message END AS last_message,
          lm.created_at AS last_message_at,
          lm.sender_id AS last_sender_id,
          (SELECT COUNT(*) FROM booking_messages bm2

@@ -95,10 +95,10 @@ export function Home() {
           </motion.div>}
 
           <motion.div variants={rise} style={{ padding: '16px 18px 0' }}>
-            <button className="press" onClick={() => nav.push('BookingFlow', { asap: true })} style={{ position: 'relative', overflow: 'hidden', width: '100%', textAlign: 'left', borderRadius: 24, padding: '20px 20px 66px', background: 'linear-gradient(135deg,#0a3f37,#0f6659 60%,#13897a)', color: '#fff', boxShadow: '0 18px 40px rgba(15,102,89,.35)' }}>
+            <button className="press" onClick={() => nav.push('EmergencyFlow')} style={{ position: 'relative', overflow: 'hidden', width: '100%', textAlign: 'left', borderRadius: 24, padding: '20px 20px 66px', background: 'linear-gradient(135deg,#0a3f37,#0f6659 60%,#13897a)', color: '#fff', boxShadow: '0 18px 40px rgba(15,102,89,.35)' }}>
               <span className="pill" style={{ '--c': '#f2b07c', background: 'rgba(255,255,255,.14)' }}>Emergency?</span>
               <div style={{ fontSize: 22, fontWeight: 800, letterSpacing: '-.035em', margin: '10px 0 4px' }}>Burst pipe or bad leak</div>
-              <div style={{ opacity: .85, fontSize: 14, maxWidth: 230 }}>Request a plumber right now. The first available one confirms.</div>
+              <div style={{ opacity: .85, fontSize: 14, maxWidth: 230 }}>Alert the nearest plumbers. The first to accept is on the way.</div>
               <span style={{ position: 'absolute', right: 18, top: 18, width: 46, height: 46, borderRadius: 16, background: '#fff', color: '#0f6659', display: 'grid', placeItems: 'center' }}><Icon name="right" size={22} stroke={2.6} /></span>
               <Waves color="rgba(255,255,255,.9)" />
             </button>

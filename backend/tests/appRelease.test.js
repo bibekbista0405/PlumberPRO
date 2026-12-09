@@ -43,3 +43,24 @@ test('skips drafts; falls back to APK_URL when GitHub fails', async () => {
   global.fetch = jest.fn(async () => ({ ok: true, json: async () => [rel('v2.0.0', [apk('PlumbPro.apk')], { draft: true }), rel('v1.9.0', [apk('PlumbPro.apk')])] }));
   expect(JSON.parse((await call('/api/app/latest')).body).data.version).toBe('1.9.0');
 });
+
+test('highest version wins and GitHub-style dotted file names work', async () => {
+  process.env.GITHUB_REPO = 'o/r';
+  global.fetch = jest.fn(async () => ({ ok: true, json: async () => [rel('v1.6.0', [apk('PlumbPro.v1.6.0.apk')]), rel('v1.10.0', [apk('PlumbPro.v1.10.0.apk')]), rel('v1.7.0', [apk('PlumbPro.v1.7.0.apk')])] }));
+  const d = JSON.parse((await call('/api/app/latest')).body).data;
+  expect(d.version).toBe('1.10.0'); expect(ctl.compareVersions('1.10.0', '1.9.9')).toBeGreaterThan(0); expect(ctl.parseVersion('PlumbPro v1.6.0.apk')).toEqual([1, 6, 0]);
+});
+
+test('unavailable answer says why', async () => {
+  let d = JSON.parse((await call('/api/app/latest')).body).data; expect(d.reason).toBe('GITHUB_REPO_not_set');
+  ctl._reset(); process.env.GITHUB_REPO = 'o/r'; global.fetch = jest.fn(async () => ({ ok: false, status: 404 }));
+  d = JSON.parse((await call('/api/app/latest')).body).data; expect(d.reason).toBe('repo_not_found_or_private');
+});
+
+test('voice note sniffing accepts real audio containers only', () => {
+  const m = require('../src/utils/mediaStore');
+  expect(m.sniffAudio(Buffer.from('OggS\0\0\0\0\0\0\0\0'))).toBe('audio/ogg');
+  expect(m.sniffAudio(Buffer.from([0x1a, 0x45, 0xdf, 0xa3, 0, 0, 0, 0, 0, 0, 0, 0]))).toBe('audio/webm');
+  expect(m.sniffAudio(Buffer.concat([Buffer.alloc(4), Buffer.from('ftypM4A '), Buffer.alloc(4)]))).toBe('audio/mp4');
+  expect(m.sniffAudio(Buffer.from('MZ\x90\x00\x03\x00\x00\x00\x04\x00\x00\x00', 'binary'))).toBeNull();
+});

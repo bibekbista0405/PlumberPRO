@@ -116,7 +116,7 @@ export const api = {
   uploadCompletionPhoto: (id, file) => { const f = new FormData(); f.append('photo', file); return request(`bookings/${id}/completion-photo`, { method: 'POST', form: f }); },
   conversations: () => request('messages'),
   messages: (bookingId) => request(`messages/${bookingId}`),
-  sendMessage: (bookingId, message, attachment_url) => request(`messages/${bookingId}`, { method: 'POST', body: { message, ...(attachment_url ? { attachment_url } : {}) } }),
+  sendMessage: (bookingId, message, attachment_url, attachment_ms) => request(`messages/${bookingId}`, { method: 'POST', body: { message, ...(attachment_url ? { attachment_url } : {}), ...(attachment_ms ? { attachment_ms } : {}) } }),
   uploadChatImage: (file) => { const f = new FormData(); f.append('photo', file); return request('media/image', { method: 'POST', form: f }); },
   // Videos go up in 3 MB pieces (the host limits one request to ~4.5 MB); each piece is retried on its own.
   uploadChatImageRaw: (file) => request('media/image', { method: 'PUT', raw: file }),
@@ -142,6 +142,22 @@ export const api = {
     }
     return request(`media/video/${init.token}/complete`, { method: 'POST' });
   },
+  uploadAudio: async (blob) => {
+    const init = await request('media/audio/init', { method: 'POST', body: { size: blob.size } });
+    for (let i = 0; i < init.total_chunks; i += 1) {
+      const part = blob.slice(i * init.chunk_bytes, Math.min(blob.size, (i + 1) * init.chunk_bytes));
+      for (let attempt = 0; ; attempt += 1) {
+        try { await request(`media/audio/${init.token}/${i}`, { method: 'PUT', raw: part }); break; }
+        catch (e) { if (attempt >= 2 || (e.status && e.status < 500 && e.status !== 0)) throw e; await new Promise((r) => setTimeout(r, 700 * (attempt + 1))); }
+      }
+    }
+    return request(`media/audio/${init.token}/complete`, { method: 'POST' });
+  },
+  emergency: (body) => request('live/emergency', { method: 'POST', body }),
+  openEmergencies: () => request('live/emergency/open'),
+  acceptEmergency: (id) => request(`live/emergency/${id}/accept`, { method: 'POST' }),
+  postLocation: (id, body) => request(`live/${id}/location`, { method: 'POST', body }),
+  tracking: (id) => request(`live/${id}/tracking`),
   addBookingMedia: (id, url) => request(`bookings/${id}/media`, { method: 'POST', body: { url } }),
   pendingReviews: () => request('reviews/pending'),
   bookingReviews: (id) => request(`reviews/booking/${id}`),

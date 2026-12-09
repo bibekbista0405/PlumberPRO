@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import Icon from './Icon';
@@ -164,10 +164,11 @@ export function Lightbox({ src, onClose }) {
     </AnimatePresence>);
 }
 
-export function MediaView({ url, type, radius = 16, width = 230 }) {
+export function MediaView({ url, type, radius = 16, width = 230, ms, mine }) {
   const [big, setBig] = useState('');
   const src = assetUrl(url);
   if (!url) return null;
+  if (type === 'audio') return <VoiceBubble src={src} ms={ms} mine={mine} />;
   if (type === 'video') return <video src={`${src}#t=0.1`} controls playsInline preload="metadata" style={{ width, maxWidth: '100%', borderRadius: radius, display: 'block', background: '#000' }} />;
   return (<>
     <button onClick={() => setBig(src)} style={{ display: 'block', borderRadius: radius, overflow: 'hidden' }}><img src={src} alt="Attachment" loading="lazy" style={{ width, maxWidth: '100%', maxHeight: 280, objectFit: 'cover', display: 'block' }} /></button>
@@ -178,4 +179,29 @@ export function MediaView({ url, type, radius = 16, width = 230 }) {
 // Small "uploading 62%" pill.
 export function UploadPill({ label, progress }) {
   return <div className="sub" style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 700, fontSize: 13 }}><span className="spin" style={{ width: 14, height: 14 }} />{label}{progress != null ? ` ${Math.round(progress * 100)}%` : ''}</div>;
+}
+
+// Voice message player: big play button, tappable waveform, remaining time, 1x / 1.5x / 2x speed.
+const bars = (seed, n = 28) => { let h = 7; for (let i = 0; i < seed.length; i += 1) h = (h * 31 + seed.charCodeAt(i)) >>> 0; return Array.from({ length: n }, () => { h = (h * 1664525 + 1013904223) >>> 0; return 0.28 + ((h >>> 8) % 100) / 140; }); };
+const clock = (ms) => { const s = Math.max(0, Math.round((ms || 0) / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+export function VoiceBubble({ src, ms, mine }) {
+  const ref = useRef(null); const [playing, setPlaying] = useState(false); const [pos, setPos] = useState(0); const [rate, setRate] = useState(1); const [err, setErr] = useState(false);
+  const total = ms || 0; const shape = useMemo(() => bars(src), [src]);
+  const fg = mine ? '#fff' : 'var(--primary)'; const dim = mine ? 'rgba(255,255,255,.4)' : 'color-mix(in srgb,var(--primary) 28%,transparent)';
+  const toggle = async () => { const a = ref.current; if (!a) return; if (a.paused) { try { await a.play(); } catch { setErr(true); } } else a.pause(); };
+  const seek = (e) => { const a = ref.current; if (!a || !total) return; const r = e.currentTarget.getBoundingClientRect(); a.currentTime = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * (total / 1000); setPos(a.currentTime * 1000); };
+  const speed = () => { const next = rate === 1 ? 1.5 : rate === 1.5 ? 2 : 1; setRate(next); if (ref.current) ref.current.playbackRate = next; };
+  const pct = total ? Math.min(1, pos / total) : 0;
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 10, width: 230, maxWidth: '100%', padding: '2px 0' }}>
+      <audio ref={ref} src={src} preload="metadata" onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onEnded={() => { setPlaying(false); setPos(0); }} onTimeUpdate={(e) => setPos(e.currentTarget.currentTime * 1000)} onError={() => setErr(true)} />
+      <button type="button" onClick={toggle} aria-label={playing ? 'Pause voice message' : 'Play voice message'} style={{ width: 44, height: 44, borderRadius: 22, flex: 'none', display: 'grid', placeItems: 'center', background: mine ? 'rgba(255,255,255,.22)' : 'var(--primary)', color: '#fff' }}><Icon name={playing ? 'pause' : 'play'} size={22} stroke={2.4} /></button>
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div onClick={seek} role="slider" aria-label="Voice message position" aria-valuemin={0} aria-valuemax={Math.round(total / 1000)} aria-valuenow={Math.round(pos / 1000)} style={{ display: 'flex', alignItems: 'center', gap: 2, height: 30, cursor: 'pointer' }}>
+          {shape.map((h, i) => <i key={i} style={{ flex: 1, height: `${h * 100}%`, borderRadius: 3, background: i / shape.length < pct ? fg : dim, transition: 'background .15s' }} />)}
+        </div>
+        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, fontWeight: 700, opacity: .85 }}><span>{err ? 'Can’t play' : clock(playing || pos ? Math.max(0, total - pos) : total)}</span><button type="button" onClick={speed} aria-label="Playback speed" style={{ fontWeight: 800, fontSize: 12, padding: '0 6px', borderRadius: 8, background: mine ? 'rgba(255,255,255,.2)' : 'color-mix(in srgb,var(--primary) 12%,transparent)', color: 'inherit' }}>{rate}x</button></div>
+      </div>
+    </div>
+  );
 }
